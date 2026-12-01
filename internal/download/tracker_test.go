@@ -145,6 +145,30 @@ func TestUDPTrackersAreRefusedUnderAProxy(t *testing.T) {
 	}
 }
 
+// ADR-0083: WebTorrent's peers are WebRTC, over sockets the library opens
+// itself, outside the guard. Its trackers are the only way to them, so one is
+// never asked, whatever the profile.
+func TestWebTorrentTrackersAreNeverAsked(t *testing.T) {
+	srv, hits := announces(t)
+	ws := "ws" + strings.TrimPrefix(srv.URL, "http") + "/announce"
+	guard := testGuard(t, true) // direct, and the gate open: nothing else would stop it
+
+	startTracked(t, guard, ws)
+	magnetEngine := newEngine(t, guard, Config{DataDir: t.TempDir()})
+	_, hash := trackedTorrent(t, "")
+	if _, err := magnetEngine.Add(t.Context(), "magnet:?xt=urn:btih:"+hash+"&tr="+ws); err != nil {
+		t.Fatal(err)
+	}
+	if within(4*time.Second, func() bool { return hits.Load() > 0 }) {
+		t.Fatalf("A WEBTORRENT TRACKER WAS ASKED (%d times): its peers would go around the guard", hits.Load())
+	}
+
+	startTracked(t, guard, srv.URL+"/announce") // the control: the same server over HTTP
+	if !within(10*time.Second, func() bool { return hits.Load() > 0 }) {
+		t.Fatal("the server was never reached over HTTP either, so the test above proves nothing")
+	}
+}
+
 func TestAProxyProfileForcesUDPOffWithoutEnforcement(t *testing.T) {
 	for _, jailed := range []bool{false, true} {
 		cfg, notes := ConfigFor("/data", 0, egress.Profile{Mode: egress.ModeSOCKS5, RemoteDNS: true}, false, jailed)

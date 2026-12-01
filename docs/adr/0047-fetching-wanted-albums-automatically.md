@@ -1,6 +1,6 @@
 # ADR-0047: Fetching wanted albums without a person
 
-**Status:** accepted
+**Status:** accepted — its order of matches replaced by [ADR-0082](0082-the-most-seeders-first.md): the most seeders first
 **Date:** 2026-09-30
 **Related:** [ADR-0030](0030-automatic-acquisition.md),
 [ADR-0034](0034-stalled-downloads.md), [ADR-0046](0046-searching-for-and-grabbing-an-album.md)

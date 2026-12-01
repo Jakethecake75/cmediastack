@@ -13,7 +13,7 @@
 //   - Every candidate is matched by search.MatchEpisode or search.MatchFilm,
 //     the code a person's targeted search runs, and must be accepted by the
 //     instance's default quality profile. With no default profile it does
-//     nothing, and says so.
+//     nothing, and says so. Of those, the most seeded is grabbed (ADR-0082).
 //   - It never grabs a release already in the queue (the queue is the
 //     blocklist), a release with no seeders, anything for an item a download
 //     is already under way for, or a release whose name also fits another
@@ -675,6 +675,7 @@ func (s *Service) judgedFor(ctx context.Context, p *pass, c search.Candidate, w 
 		return c
 	}
 	c.Accepted, c.Rejection = prof.Profile.Accepts(c.Parsed)
+	c.Score = prof.Profile.Score(c.Parsed)
 	return c
 }
 
@@ -846,11 +847,10 @@ type feedHit struct {
 }
 
 // rankedForTitles matches the feed against the wanted items and puts each
-// item's releases in the order its own profile ranks them (ADR-0035). The feed
-// comes back ranked by the default, which is the order for most items; a title
-// with its own profile would otherwise take the first release the default liked
-// — Dune's 1080p ahead of the 2160p it asked for. Items keep the order of their
-// first release in the feed.
+// item's releases in the order its own profile judges them (ADR-0035): what it
+// accepts, the most seeded first (search.Better). The feed comes back in the
+// default's order, which is the order for most items. Items keep the order of
+// their first release in the feed.
 func (s *Service) rankedForTitles(ctx context.Context, p *pass, cands []search.Candidate,
 	index map[string][]*entry) []feedHit {
 
@@ -876,17 +876,7 @@ func (s *Service) rankedForTitles(ctx context.Context, p *pass, cands []search.C
 		g := groups[k]
 		if prof := s.profileFor(ctx, p, *g[0].w); prof != &p.profile {
 			sort.SliceStable(g, func(i, j int) bool {
-				a, b := g[i].c, g[j].c
-				if a.Accepted != b.Accepted {
-					return a.Accepted
-				}
-				if ra, rb := prof.Profile.Rank(a.Parsed), prof.Profile.Rank(b.Parsed); ra != rb {
-					return ra > rb
-				}
-				if sa, sb := prof.Profile.Score(a.Parsed), prof.Profile.Score(b.Parsed); sa != sb {
-					return sa > sb
-				}
-				return a.Seeders > b.Seeders
+				return search.Better(g[i].c, g[j].c, &prof.Profile)
 			})
 		}
 		out = append(out, g...)

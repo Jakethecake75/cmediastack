@@ -57,7 +57,7 @@ func TestDefaultsAreSeededAndCompile(t *testing.T) {
 		}
 		// Compiling happened in scanProfile; this proves it is usable.
 		if sp.Profile.Rank(Parse("Film.2020.1080p.WEB-DL.x264-G")) == -1 &&
-			sp.Profile.Name != "HD-720p" {
+			sp.Profile.Name != "HD-720p" && sp.Profile.Name != "Ultra-HD" {
 			t.Errorf("%q cannot rank a 1080p WEB-DL", sp.Profile.Name)
 		}
 	}

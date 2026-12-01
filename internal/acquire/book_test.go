@@ -68,7 +68,7 @@ func TestAWantedBookIsFetched(t *testing.T) {
 	summary := r.runBooks()
 	added := r.queue.added()
 	if len(added) != 1 || added[0].Target == nil || *added[0].Target != (download.Target{ItemID: dune, Book: true}) ||
-		added[0].Title != "Frank Herbert - Dune (1965) [EPUB]" {
+		added[0].Title != "Frank Herbert - Dune [PDF]" {
 		t.Fatalf("grabbed %+v: %s", added, summary)
 	}
 	if !strings.Contains(summary, "grabbed Dune (1965) by Frank Herbert") {

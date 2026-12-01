@@ -1,6 +1,6 @@
 # ADR-0046: Searching for an album, grabbing it, and importing what arrives
 
-**Status:** accepted
+**Status:** accepted — its order of matches replaced by [ADR-0082](0082-the-most-seeders-first.md): the most seeders first
 **Date:** 2026-09-30
 **Related:** [ADR-0023](0023-searching-for-a-wanted-episode.md),
 [ADR-0026](0026-adding-a-film-and-searching-for-it.md), [ADR-0033](0033-season-packs.md),

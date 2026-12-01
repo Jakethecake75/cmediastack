@@ -114,7 +114,8 @@ func TestAnAlbumSearchMarksTheMatchesBestFirst(t *testing.T) {
 	if len(resp.Candidates) != 4 {
 		t.Fatalf("%d candidates", len(resp.Candidates))
 	}
-	want := []string{"Portishead - Dummy (1994) [FLAC]", "Portishead - Dummy (1994) [MP3 320]"}
+	// The most seeded first, whatever its format (ADR-0082).
+	want := []string{"Portishead - Dummy (1994) [MP3 320]", "Portishead - Dummy (1994) [FLAC]"}
 	for i, title := range want {
 		c := resp.Candidates[i]
 		if c.Title != title || !c.Accepted || c.Target == nil ||
@@ -122,8 +123,8 @@ func TestAnAlbumSearchMarksTheMatchesBestFirst(t *testing.T) {
 			t.Errorf("candidate %d = %s accepted=%v target=%+v, want %s", i, c.Title, c.Accepted, c.Target, title)
 		}
 	}
-	if resp.Candidates[0].Quality.Name != "FLAC" {
-		t.Errorf("quality %q", resp.Candidates[0].Quality.Name)
+	if resp.Candidates[1].Quality.Name != "FLAC" {
+		t.Errorf("quality %q", resp.Candidates[1].Quality.Name)
 	}
 	reasons := map[string]bool{}
 	for _, c := range resp.Candidates[2:] {

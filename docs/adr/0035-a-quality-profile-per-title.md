@@ -1,6 +1,6 @@
 # ADR-0035: A quality profile per title
 
-**Status:** accepted
+**Status:** accepted — its order of matches replaced by [ADR-0082](0082-the-most-seeders-first.md): the most seeders first
 **Date:** 2026-09-29
 **Related:** [ADR-0027](0027-a-default-quality-profile.md),
 [ADR-0030](0030-automatic-acquisition.md), [ADR-0033](0033-season-packs.md)
@@ -68,7 +68,8 @@ per-season choice would be a setting nobody finds again.
 **Administrator-only.** The default is instance-wide and ADR-0027 made it the
 administrator's; a title's profile is curation, which is `library.edit`.
 
-**Choosing it when a title is added.** The add screens stay as they are: a title
+**Choosing it when a title is added.** *(Since done:
+[ADR-0084](0084-choosing-the-quality.md).)* The add screens stay as they are: a title
 starts on the default and is changed on its page, which is where anybody will
 look for it afterwards.
 

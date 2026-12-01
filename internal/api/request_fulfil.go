@@ -39,6 +39,7 @@ func (h *Handlers) addForRequest(ctx context.Context, rq *request.Request, rootI
 	}
 	res, err := h.adder.Add(ctx, follow.Request{
 		Kind: string(rq.Kind), TMDBID: rq.TMDBID, RootFolderID: rootID, Monitor: monitor,
+		ProfileID: rq.ProfileID,
 	})
 	item, existed := res.Item, false
 	var conflict *importer.ConflictError
@@ -56,6 +57,10 @@ func (h *Handlers) addForRequest(ctx context.Context, rq *request.Request, rootI
 	said := "Approved and added to the library."
 	if existed {
 		said = "Approved. It was already in the library."
+		if rq.ProfileID > 0 && rq.ProfileID != item.QualityProfileID {
+			// One person's request does not change what everybody's copy is.
+			said += " Its quality was left as it is; change it on the title's page."
+		}
 	}
 	if rq.Kind == request.KindSeries && (rq.Scope != "" || existed) {
 		parts, _ := request.ParseScope(rq.Scope)

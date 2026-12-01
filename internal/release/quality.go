@@ -406,12 +406,14 @@ func (p *Profile) Sort(candidates []Parsed) {
 // and therefore cannot tone-map HDR at all (ADR-0005) — a 2160p HDR library is
 // a library that will not play. A profile can be changed in a minute; a library
 // downloaded at the wrong quality takes a week.
+//
+// Each allows only the resolution it names (ADR-0084): the most seeded of what
+// a profile accepts is fetched, and a lower resolution is usually better seeded.
 func DefaultProfiles() []Profile {
 	return []Profile{
 		{
 			Name: "HD-1080p",
 			Allowed: []string{
-				"HDTV-720p", "WEBRip-720p", "WEBDL-720p", "Bluray-720p",
 				"HDTV-1080p", "WEBRip-1080p", "WEBDL-1080p", "Bluray-1080p",
 			},
 			Cutoff: "Bluray-1080p",
@@ -432,7 +434,6 @@ func DefaultProfiles() []Profile {
 		{
 			Name: "Ultra-HD",
 			Allowed: []string{
-				"WEBDL-1080p", "Bluray-1080p", "Remux-1080p",
 				"WEBRip-2160p", "WEBDL-2160p", "Bluray-2160p", "Remux-2160p",
 			},
 			Cutoff: "Bluray-2160p",

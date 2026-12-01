@@ -131,7 +131,7 @@ func (s *Store) AlbumUpgrades(ctx context.Context) ([]Want, error) {
 		return out, nil
 	}
 	// The wanted pass's own albums first: one still missing tracks and never
-	// imported is fetched by it, in the best format found.
+	// imported is fetched by it, the most seeded found.
 	wanted, err := s.WantedAlbums(ctx)
 	if err != nil {
 		return nil, err

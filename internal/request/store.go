@@ -79,6 +79,10 @@ type Request struct {
 	// Scope is the seasons and episodes asked for; empty is the whole title.
 	Scope  string
 	Action Action
+	// ProfileID is the quality profile asked for and ProfileName its name;
+	// zero and empty are the instance's default (ADR-0084).
+	ProfileID   int64
+	ProfileName string
 
 	RequestedBy   *int64
 	RequesterName string
@@ -159,6 +163,9 @@ type NewRequest struct {
 	Scope       string
 	Action      Action
 	MediaItemID int64
+	// ProfileID as on Request. It is not part of what makes two requests the
+	// same: somebody who joins one joins its quality.
+	ProfileID int64
 }
 
 // MaxOpenPerUser caps how many outstanding requests one account may hold.
@@ -224,15 +231,27 @@ func (s *Store) Create(ctx context.Context, nr NewRequest) (*Request, bool, erro
 			if open >= MaxOpenPerUser {
 				return fmt.Errorf("%w: %d already open", ErrTooManyOpen, open)
 			}
+			if nr.ProfileID != 0 {
+				var n int
+				if err := tx.QueryRowContext(ctx,
+					`SELECT COUNT(*) FROM quality_profile WHERE id = ?`, nr.ProfileID).Scan(&n); err != nil {
+					return err
+				}
+				if n == 0 {
+					return fmt.Errorf("%w: there is no such quality profile", ErrInvalid)
+				}
+			}
 
 			res, err := tx.ExecContext(ctx, `
 				INSERT INTO media_request
 				    (kind, title, year, note, match_key, state, requested_by,
-				     requested_at, updated_at, tmdb_id, scope, action, media_item_id)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				     requested_at, updated_at, tmdb_id, scope, action, media_item_id,
+				     quality_profile_id)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				string(nr.Kind), strings.TrimSpace(nr.Title), nullYear(nr.Year),
 				strings.TrimSpace(nr.Note), key, string(StatePending), nr.By, now, now,
-				nullID(nr.TMDBID), nr.Scope, string(nr.Action), nullID(nr.MediaItemID))
+				nullID(nr.TMDBID), nr.Scope, string(nr.Action), nullID(nr.MediaItemID),
+				nullID(nr.ProfileID))
 			if err != nil {
 				return fmt.Errorf("request: create: %w", err)
 			}
@@ -279,8 +298,10 @@ const selectRequest = `
 	       r.decided_by, COALESCE(du.username, ''), r.decided_at,
 	       r.decision_reason, COALESCE(r.info_hash, ''), r.grabbed_at,
 	       r.media_item_id, r.fulfilled_at,
-	       COALESCE(r.tmdb_id, 0), r.scope, r.action
+	       COALESCE(r.tmdb_id, 0), r.scope, r.action,
+	       COALESCE(r.quality_profile_id, 0), COALESCE(qp.name, '')
 	FROM media_request r
+	LEFT JOIN quality_profile qp ON qp.id = r.quality_profile_id
 	LEFT JOIN app_user ru ON ru.id = r.requested_by
 	LEFT JOIN app_user du ON du.id = r.decided_by
 `
@@ -294,7 +315,7 @@ func scanRequest(row interface{ Scan(...any) error }) (*Request, error) {
 		&r.DecidedBy, &r.DeciderName, &decidedAt,
 		&r.DecisionReason, &r.InfoHash, &grabbedAt,
 		&r.MediaItemID, &fulfilledAt,
-		&r.TMDBID, &r.Scope, &action); err != nil {
+		&r.TMDBID, &r.Scope, &action, &r.ProfileID, &r.ProfileName); err != nil {
 		return nil, err
 	}
 	r.Kind, r.State, r.Action = Kind(kind), State(state), Action(action)

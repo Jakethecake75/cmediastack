@@ -121,7 +121,7 @@ const bookFeed = `<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://
 </channel></rss>`
 
 // ADR-0049, decision 5: a book is searched for by the title's own route, the
-// book alone carries tickets, the best format first, and the grab hands the
+// book alone carries tickets, the most seeded first, and the grab hands the
 // queue the book.
 func TestABookSearchGrabsIntoThatBook(t *testing.T) {
 	w := newScopeWorld(t)
@@ -152,8 +152,8 @@ func TestABookSearchGrabsIntoThatBook(t *testing.T) {
 		t.Fatalf("%d candidates: %s", len(cands), res.Raw)
 	}
 	first := cands[0].(map[string]any)
-	if first["quality"] != "EPUB" || first["ticket"] == nil {
-		t.Errorf("the EPUB does not lead: %v", first)
+	if first["quality"] != "PDF" || first["ticket"] == nil {
+		t.Errorf("the PDF, the most seeded, does not lead: %v", first)
 	}
 	if last := cands[2].(map[string]any); last["ticket"] != nil || last["rejection_reason"] != "not_this_book" {
 		t.Errorf("Bloom's study: %v", last)

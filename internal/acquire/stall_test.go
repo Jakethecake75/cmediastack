@@ -33,7 +33,7 @@ func TestAGivenUpDownloadFreesItsItem(t *testing.T) {
 	}
 
 	// The same release is offered again beside another: the other is grabbed.
-	r.client.feed = []indexer.Result{rel(good, 1, 90), rel("Severance.S02E03.720p.WEB-DL.H264-OTHER", 2, 5)}
+	r.client.feed = []indexer.Result{rel(good, 1, 90), rel("Severance.S02E03.1080p.WEB-DL.H264-OTHER", 2, 5)}
 	summary := r.runRecent()
 	got := r.targets()
 	if len(got) != 2 || got[1] != fmt.Sprintf("%d S02E03", sev) {

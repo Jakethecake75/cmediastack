@@ -1,6 +1,6 @@
 # ADR-0030: Automatic acquisition — the wanted list, fetched without a person, within limits
 
-**Status:** accepted
+**Status:** accepted — its order of matches replaced by [ADR-0082](0082-the-most-seeders-first.md): the most seeders first
 **Date:** 2026-09-27
 **Related:** [ADR-0017](0017-acquisition-requests.md),
 [ADR-0022](0022-episode-tracking.md), [ADR-0023](0023-searching-for-a-wanted-episode.md),

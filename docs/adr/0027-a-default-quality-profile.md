@@ -7,6 +7,8 @@
 [ADR-0026](0026-adding-a-film-and-searching-for-it.md)
 **Built on by:** [ADR-0030](0030-automatic-acquisition.md): automatic acquisition judges
 every release by the default profile, and with none it fetches nothing.
+[ADR-0084](0084-choosing-the-quality.md): the default is where the choice of quality
+starts when a title is requested or added, and *HD-1080p* allows only 1080p.
 
 ## The problem
 

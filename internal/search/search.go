@@ -397,28 +397,33 @@ func (s *Service) judge(results []deduped, profile *release.Profile) []Candidate
 // nothing get grabbed" — but they sort below everything acceptable so that
 // Best() and the top of the UI are never a refusal.
 func sortCandidates(cs []Candidate, profile *release.Profile) {
-	sort.SliceStable(cs, func(i, j int) bool {
-		a, b := cs[i], cs[j]
-		if a.Accepted != b.Accepted {
-			return a.Accepted
-		}
-		if profile != nil {
-			ra, rb := profile.Rank(a.Parsed), profile.Rank(b.Parsed)
-			if ra != rb {
-				return ra > rb
-			}
-			if a.Parsed.Revision != b.Parsed.Revision {
-				return a.Parsed.Revision > b.Parsed.Revision
-			}
-			if a.Score != b.Score {
-				return a.Score > b.Score
-			}
-		}
-		// Seeders last: it is a liveness signal, not a quality one, so it
-		// breaks ties rather than driving the order. Sorting by seeders first
-		// is how a library fills up with whatever happens to be popular.
+	sort.SliceStable(cs, func(i, j int) bool { return Better(cs[i], cs[j], profile) })
+}
+
+// Better reports whether a is to be grabbed before b (ADR-0082): what is
+// accepted, then the most seeders, so a download is one that will finish.
+// What may be grabbed at all is the profile's to say, and it has; its order of
+// qualities only breaks a tie, then a later revision, then the score — which
+// for an album or a book, judged with no profile, is its format's rank.
+//
+// It is the only order there is: a second copy is how a screen comes to show
+// one release first and the machine to grab another.
+func Better(a, b Candidate, profile *release.Profile) bool {
+	if a.Accepted != b.Accepted {
+		return a.Accepted
+	}
+	if a.Seeders != b.Seeders {
 		return a.Seeders > b.Seeders
-	})
+	}
+	if profile != nil {
+		if ra, rb := profile.Rank(a.Parsed), profile.Rank(b.Parsed); ra != rb {
+			return ra > rb
+		}
+		if a.Parsed.Revision != b.Parsed.Revision {
+			return a.Parsed.Revision > b.Parsed.Revision
+		}
+	}
+	return a.Score > b.Score
 }
 
 func filterIndexers(defs []indexer.Definition, ids []int64) []indexer.Definition {

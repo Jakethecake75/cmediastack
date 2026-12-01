@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/jakethecake75/cmediastack/internal/release"
@@ -178,15 +177,6 @@ func (s *Service) SearchBook(ctx context.Context, bs BookSearch) (Response, erro
 		c.Accepted, c.Rejection = true, nil
 		c.Target = &Target{ItemID: w.ItemID, Book: true}
 	}
-	sort.SliceStable(resp.Candidates, func(i, j int) bool {
-		a, b := resp.Candidates[i], resp.Candidates[j]
-		if a.Accepted != b.Accepted {
-			return a.Accepted
-		}
-		if a.Score != b.Score {
-			return a.Score > b.Score
-		}
-		return a.Seeders > b.Seeders
-	})
+	sortCandidates(resp.Candidates, nil)
 	return resp, nil
 }

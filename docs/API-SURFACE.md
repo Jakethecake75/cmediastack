@@ -4,7 +4,7 @@
 Run `go generate ./internal/docs/` after changing routes;
 `docs.TestTheGeneratedDocumentsAreCurrent` fails while this file is stale.
 
-159 routes. **17 are reachable without a session**; every one of those also appears in `api.AnonymousAllowlist`, and `Router.register` panics at startup if the two ever disagree.
+160 routes. **17 are reachable without a session**; every one of those also appears in `api.AnonymousAllowlist`, and `Router.register` panics at startup if the two ever disagree.
 
 - **51 hidden** — 404 rather than 403 when unauthorized, so the route's existence is not disclosed (requirements §7.3).
 - **19 session-only** — an API token may not use them whatever its scope. Credential management lives here.
@@ -280,6 +280,7 @@ Run `go generate ./internal/docs/` after changing routes;
 | Method | Path | Requires | Notes |
 |---|---|---|---|
 | GET | `/api/v1/requests` | `request.submit` |  |
+| GET | `/api/v1/requests/quality-profiles` | `request.submit` |  |
 | GET | `/api/v1/requests/search` | `request.submit` |  |
 | GET | `/api/v1/requests/series/{id}/seasons` | `request.submit` |  |
 | POST | `/api/v1/requests` | `request.submit` |  |

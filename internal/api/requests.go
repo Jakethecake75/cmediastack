@@ -39,6 +39,10 @@ func requestJSON(r *request.Request, actor *authz.Principal) map[string]any {
 	if r.TMDBID > 0 {
 		out["tmdb_id"] = r.TMDBID
 	}
+	if r.ProfileID > 0 {
+		out["quality_profile_id"] = r.ProfileID
+		out["quality_profile"] = r.ProfileName
+	}
 	if parts, err := request.ParseScope(r.Scope); err == nil && len(parts) > 0 {
 		out["scope"] = parts
 	}
@@ -111,6 +115,33 @@ type submitRequest struct {
 	Scope       []request.Part `json:"scope"`
 	Action      string         `json:"action"`
 	MediaItemID int64          `json:"media_item_id"`
+	// ProfileID is the quality wanted; absent or 0 is the instance's default
+	// (ADR-0084).
+	ProfileID int64 `json:"profile_id"`
+}
+
+// QualityChoices lists the profiles a title may be asked for in: their names
+// and which is the default, and not the rules the full list carries, which are
+// for whoever may search (ADR-0084).
+func (h *Handlers) QualityChoices(w http.ResponseWriter, r *http.Request) {
+	if h.profiles == nil {
+		writeProblem(w, http.StatusNotImplemented, "no profile store is wired")
+		return
+	}
+	profiles, err := h.profiles.List(r.Context())
+	if err != nil {
+		writeAuthzAware(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(profiles))
+	var defaultID int64
+	for _, sp := range profiles {
+		if sp.Default {
+			defaultID = sp.ID
+		}
+		out = append(out, map[string]any{"id": sp.ID, "name": sp.Profile.Name})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": out, "default_id": defaultID})
 }
 
 // SubmitRequest records a request to acquire something.
@@ -128,6 +159,7 @@ func (h *Handlers) SubmitRequest(w http.ResponseWriter, r *http.Request) {
 		Kind:  request.Kind(strings.ToLower(strings.TrimSpace(in.Kind))),
 		Title: in.Title, Year: in.Year, Note: in.Note,
 		TMDBID: in.TMDBID, Action: request.Action(strings.ToLower(strings.TrimSpace(in.Action))),
+		ProfileID: in.ProfileID,
 	}
 	scope, err := request.FormatScope(in.Scope)
 	if err != nil {
@@ -185,8 +217,12 @@ func (h *Handlers) SubmitRequest(w http.ResponseWriter, r *http.Request) {
 		// 200, not 201: nothing was created. Saying so is the difference
 		// between somebody understanding they joined a queue and somebody
 		// re-requesting the same film four times.
-		body["message"] = "Somebody had already asked for this, so you have been added " +
+		msg := "Somebody had already asked for this, so you have been added " +
 			"to that request rather than a second one being opened."
+		if res.Request.ProfileID != in.ProfileID {
+			msg += " It keeps the quality it was first asked for in."
+		}
+		body["message"] = msg
 		writeJSON(w, http.StatusOK, body)
 	case res.AutoApproved:
 		body["message"] = "Approved on submission, because your role may approve its own requests. " +

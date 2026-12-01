@@ -37,6 +37,9 @@ type addMediaRequest struct {
 	MusicBrainzID string `json:"musicbrainz_id"`
 	// OpenLibraryID names a book to add (ADR-0048).
 	OpenLibraryID string `json:"openlibrary_id"`
+	// ProfileID is the quality a film or a series is fetched in; absent or 0
+	// is the instance's default (ADR-0084).
+	ProfileID int64 `json:"profile_id"`
 }
 
 // AddMedia puts a series in the library, with its episodes and the monitoring
@@ -46,11 +49,18 @@ func (h *Handlers) AddMedia(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(in.Kind), music.KindArtist) {
+	isArtist := strings.EqualFold(strings.TrimSpace(in.Kind), music.KindArtist)
+	isBook := strings.EqualFold(strings.TrimSpace(in.Kind), importer.KindBook)
+	if in.ProfileID != 0 && (isArtist || isBook) {
+		// Refused rather than ignored: no profile judges them (ADR-0046, ADR-0049).
+		writeProblem(w, http.StatusBadRequest, "music and books have no quality profile; leave profile_id out")
+		return
+	}
+	if isArtist {
 		h.addArtist(w, r, in)
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(in.Kind), importer.KindBook) {
+	if isBook {
 		h.addBook(w, r, in)
 		return
 	}
@@ -61,7 +71,7 @@ func (h *Handlers) AddMedia(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.adder.Add(r.Context(), follow.Request{
 		Kind: in.Kind, TMDBID: in.TMDBID, RootFolderID: in.RootFolderID,
-		Folder: in.Folder, Monitor: in.Monitor,
+		Folder: in.Folder, Monitor: in.Monitor, ProfileID: in.ProfileID,
 	})
 	// What the sentences below call it. Only for wording: the service decides
 	// what the kind is, and refuses one it does not know.
@@ -91,6 +101,7 @@ func (h *Handlers) AddMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, follow.ErrNotAddable),
 		errors.Is(err, library.ErrNoSuchMonitoring),
+		errors.Is(err, importer.ErrNoSuchProfile),
 		errors.Is(err, importer.ErrUnusableFolder),
 		errors.Is(err, follow.ErrWrongRootFolder),
 		errors.Is(err, follow.ErrChooseRootFolder):

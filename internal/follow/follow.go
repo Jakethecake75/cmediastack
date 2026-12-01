@@ -78,6 +78,9 @@ type Request struct {
 	// default. A film has no episodes to choose between and must leave it
 	// empty: sent anyway, it is refused rather than ignored (ADR-0026).
 	Monitor string
+	// ProfileID is the quality profile the title is fetched by, zero for the
+	// instance's default (ADR-0084).
+	ProfileID int64
 }
 
 // Result is what was added. Monitor and the counts are a series'; a film's
@@ -156,6 +159,9 @@ func (s *Service) Add(ctx context.Context, req Request) (Result, error) {
 	if req.TMDBID <= 0 {
 		return Result{}, fmt.Errorf("%w: a provider id is required", ErrNotAddable)
 	}
+	if err := s.items.CheckProfile(ctx, req.ProfileID); err != nil {
+		return Result{}, err
+	}
 	folder := req.Folder
 	if folder != "" {
 		if err := importer.CheckFolderName(folder); err != nil {
@@ -214,6 +220,8 @@ func (s *Service) Add(ctx context.Context, req Request) (Result, error) {
 			Kind: kind, Title: title, Year: details.Year,
 			RootFolderID: root.ID, Folder: folder,
 			TMDBID: details.ProviderID, IMDbID: details.IMDbID,
+			// With the item, so no search can start before it is known.
+			QualityProfileID: req.ProfileID,
 		})
 		if err != nil {
 			return err
@@ -311,6 +319,9 @@ func (s *Service) record(ctx context.Context, actor *authz.Principal, res Result
 	after := map[string]any{
 		"kind": res.Item.Kind, "title": res.Item.Title, "tmdb_id": res.Item.TMDBID,
 		"root_folder_id": res.Root.ID, "folder": res.Item.Folder,
+	}
+	if res.Item.QualityProfileID > 0 {
+		after["quality_profile_id"] = res.Item.QualityProfileID
 	}
 	if res.Item.Kind == importer.KindSeries {
 		detail = fmt.Sprintf("added the series %s (tmdb %d) in %s, folder %q; monitoring %s: "+

@@ -1,6 +1,6 @@
 # ADR-0049: A book's file — found, searched for, grabbed and imported
 
-**Status:** accepted
+**Status:** accepted — its order of matches replaced by [ADR-0082](0082-the-most-seeders-first.md): the most seeders first
 **Date:** 2026-09-30
 **Related:** [ADR-0015](0015-library-path-containment.md),
 [ADR-0026](0026-adding-a-film-and-searching-for-it.md),

@@ -253,15 +253,19 @@ func (s *Store) AddItem(ctx context.Context, tx db.Execer, it Item) (Item, error
 		it.SortTitle = SortTitle(it.Title)
 	}
 	now := s.now().UTC()
+	var profile any
+	if it.QualityProfileID > 0 {
+		profile = it.QualityProfileID
+	}
 
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO media_item (kind, title, year, sort_title, root_folder_id,
-		                        folder, tmdb_id, imdb_id, added_at, updated_at)
-		SELECT ?,?,?,?,?,?,?,?,?,?
+		                        folder, tmdb_id, imdb_id, quality_profile_id, added_at, updated_at)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?
 		WHERE NOT EXISTS (SELECT 1 FROM media_item WHERE kind = ? AND tmdb_id = ?)
 		  AND NOT EXISTS (SELECT 1 FROM media_item WHERE root_folder_id = ? AND folder = ?)`,
 		it.Kind, it.Title, nullYear(it.Year), it.SortTitle, it.RootFolderID,
-		it.Folder, it.TMDBID, nullString(it.IMDbID),
+		it.Folder, it.TMDBID, nullString(it.IMDbID), profile,
 		now.Format(timeLayout), now.Format(timeLayout),
 		it.Kind, it.TMDBID, it.RootFolderID, it.Folder)
 	if err != nil {
@@ -416,6 +420,23 @@ func (s *Store) SetFilmMonitored(ctx context.Context, id int64, on bool) (Item, 
 	return items[0], nil
 }
 
+// CheckProfile refuses a quality profile that does not exist. 0 is the
+// instance's default, which always may be named.
+func (s *Store) CheckProfile(ctx context.Context, id int64) error {
+	if id == 0 {
+		return nil
+	}
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM quality_profile WHERE id = ?`,
+		id).Scan(&n); err != nil {
+		return fmt.Errorf("importer: reading quality profiles: %w", err)
+	}
+	if n == 0 {
+		return ErrNoSuchProfile
+	}
+	return nil
+}
+
 // SetQualityProfile names the profile a title is judged by, or with 0 the
 // instance's default (ADR-0035).
 func (s *Store) SetQualityProfile(ctx context.Context, id, profileID int64) (Item, error) {
@@ -431,13 +452,8 @@ func (s *Store) SetQualityProfile(ctx context.Context, id, profileID int64) (Ite
 	}
 	var value any
 	if profileID > 0 {
-		var n int
-		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM quality_profile WHERE id = ?`,
-			profileID).Scan(&n); err != nil {
-			return Item{}, fmt.Errorf("importer: reading quality profiles: %w", err)
-		}
-		if n == 0 {
-			return Item{}, ErrNoSuchProfile
+		if err := s.CheckProfile(ctx, profileID); err != nil {
+			return Item{}, err
 		}
 		value = profileID
 	}

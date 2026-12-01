@@ -230,7 +230,7 @@ turns it on. Every fifteen minutes each indexer is asked once for its recent
 releases, and a few wanted items are searched for; a release is downloaded
 when it matches exactly one of them by the rules a person's search uses, the
 default profile accepts it, it has seeders, and it was never in the queue —
-at most five a pass. Removing a download is how an operator says *not that
+the one with the most seeders first, at most five a pass. Removing a download is how an operator says *not that
 release*; unmonitoring, *not that title*. Every automatic grab is in the audit
 log as `system:acquire`, and the Wanted screen says beside every item what was
 done about it and why nothing was grabbed. Building it found that

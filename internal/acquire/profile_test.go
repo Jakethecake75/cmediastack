@@ -63,6 +63,26 @@ func TestATitlesProfileJudgesWhatIsFetchedForIt(t *testing.T) {
 			t.Errorf("grabbed %q (summary: %s)", got, summary)
 		}
 	})
+	// ADR-0082: the most seeded of what Dune's own profile accepts, over a
+	// better quality. The 1080p, which only the default accepts, has more
+	// seeders still and is not taken.
+	t.Run("the most seeded its own profile accepts", func(t *testing.T) {
+		offered := []indexer.Result{
+			rel("Dune.2021.1080p.BluRay.x264-GRP", 1, 900),
+			rel("Dune.2021.2160p.BluRay.x265-GRP", 2, 50),
+			rel("Dune.2021.2160p.WEB-DL.DDP5.1.HDR.H.265-GRP", 3, 60),
+		}
+		for how, run := range map[string]func(*rig) string{
+			"searched": func(r *rig) string { r.client.byTerm["dune 2021"] = offered; return r.runSearch() },
+			"recent":   func(r *rig) string { r.client.feed = offered; return r.runRecent() },
+		} {
+			r, _, _ := setup(t)
+			summary := run(r)
+			if got := grabbedTitles(r); got != "Dune.2021.2160p.WEB-DL.DDP5.1.HDR.H.265-GRP" {
+				t.Errorf("%s: grabbed %q (summary: %s)", how, got, summary)
+			}
+		}
+	})
 	t.Run("the refusal names the profile that refused", func(t *testing.T) {
 		r, dune, _ := setup(t)
 		r.client.feed = []indexer.Result{rel("Dune.2021.720p.HDTV.x264-GRP", 5, 50)}

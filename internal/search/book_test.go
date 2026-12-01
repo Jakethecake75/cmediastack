@@ -91,7 +91,8 @@ func TestABookSearchMarksTheMatchesBestFirst(t *testing.T) {
 		t.Errorf("asked %+v", seen)
 	}
 	mu.Unlock()
-	want := []string{"Frank Herbert - Dune [EPUB]", "Frank Herbert - Dune [PDF]"}
+	// The most seeded first, whatever its format (ADR-0082).
+	want := []string{"Frank Herbert - Dune [PDF]", "Frank Herbert - Dune [EPUB]"}
 	for i, title := range want {
 		c := resp.Candidates[i]
 		if c.Title != title || !c.Accepted || c.Target == nil || *c.Target != (Target{ItemID: 9, Book: true}) {

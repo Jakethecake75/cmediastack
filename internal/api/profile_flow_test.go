@@ -126,8 +126,8 @@ func TestEverySearchIsJudgedByTheDefaultUnlessAnotherIsChosen(t *testing.T) {
 	uhd := profileID(t, admin, "Ultra-HD")
 	res = admin.post("/api/v1/releases/search", map[string]any{"term": "dune 2021", "profile_id": uhd})
 	got := grabbable(t, res)
-	if len(got) != 2 || strings.Contains(strings.Join(got, "|"), "HDCAM") {
-		t.Errorf("with Ultra-HD, grabbable = %v; want the 2160p and the 1080p BluRay", got)
+	if len(got) != 1 || !strings.Contains(got[0], "2160p") {
+		t.Errorf("with Ultra-HD, grabbable = %v; want the 2160p alone", got)
 	}
 	if res.Body["profile"] != "Ultra-HD" || res.Body["profile_default"] != false {
 		t.Errorf("chosen: %v %v", res.Body["profile"], res.Body["profile_default"])

@@ -428,3 +428,51 @@ func TestMigration16MakesTheBuiltinHD1080pTheDefault(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0041 narrows the built-in profiles to the resolution they name, on
+// an instance that still has them as they shipped, and leaves anything else.
+func TestMigration41NarrowsOnlyTheProfilesAsShipped(t *testing.T) {
+	const (
+		oldHD  = `["HDTV-720p","WEBRip-720p","WEBDL-720p","Bluray-720p","HDTV-1080p","WEBRip-1080p","WEBDL-1080p","Bluray-1080p"]`
+		newHD  = `["HDTV-1080p","WEBRip-1080p","WEBDL-1080p","Bluray-1080p"]`
+		oldUHD = `["WEBDL-1080p","Bluray-1080p","Remux-1080p","WEBRip-2160p","WEBDL-2160p","Bluray-2160p","Remux-2160p"]`
+		newUHD = `["WEBRip-2160p","WEBDL-2160p","Bluray-2160p","Remux-2160p"]`
+		edited = `["WEBDL-720p","Bluray-1080p"]`
+	)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, allowed string
+		builtin       int
+		want          string
+	}{
+		{"HD-1080p", oldHD, 1, newHD},
+		{"Ultra-HD", oldUHD, 1, newUHD},
+		{"HD-1080p", edited, 1, edited},
+		{"HD-1080p", oldHD, 0, oldHD},
+	} {
+		d, err := Open(Options{Path: filepath.Join(t.TempDir(), "m41.db")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.migrateTo(ctx, 40); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.ExecContext(ctx, `
+			INSERT INTO quality_profile (name, allowed, cutoff, builtin, created_at, updated_at)
+			VALUES (?, ?, 'Bluray-1080p', ?, '2026-09-01T00:00:00Z', '2026-09-01T00:00:00Z')`,
+			tc.name, tc.allowed, tc.builtin); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := d.QueryRowContext(ctx, `SELECT allowed FROM quality_profile`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("%s (builtin %d) %s became %s, want %s", tc.name, tc.builtin, tc.allowed, got, tc.want)
+		}
+		_ = d.Close()
+	}
+}

@@ -1,6 +1,6 @@
 # ADR-0050: Fetching wanted books without a person
 
-**Status:** accepted
+**Status:** accepted — its order of matches replaced by [ADR-0082](0082-the-most-seeders-first.md): the most seeders first
 **Date:** 2026-09-30
 **Related:** [ADR-0030](0030-automatic-acquisition.md),
 [ADR-0047](0047-fetching-wanted-albums-automatically.md), [ADR-0049](0049-a-books-files.md)

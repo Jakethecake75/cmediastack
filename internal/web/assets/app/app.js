@@ -742,6 +742,7 @@
         if (rq.followers) { pairs.push(['waiting', rq.followers.join(', ')]); }
         if (rq.action === 'remove') { pairs.push(['asks to', 'remove it and delete its files']); }
         if (rq.scope) { pairs.push([rq.action === 'remove' ? 'only' : 'wants', scopeWords(rq.scope)]); }
+        if (rq.action !== 'remove') { pairs.push(['quality', rq.quality_profile || 'the default']); }
         if (rq.decided_by) { pairs.push(['decided by', rq.decided_by]); }
         /* Only when the server named it: the name is a read of the library,
          * given to somebody who may browse it. */
@@ -880,7 +881,7 @@
           return m.year === rq.year && String(m.title).toLowerCase() === rq.title.toLowerCase();
         });
         if (same.length !== 1) { return next(); }
-        var body = { kind: kind, tmdb_id: same[0].provider_id };
+        var body = { kind: kind, tmdb_id: same[0].provider_id, profile_id: rq.quality_profile_id || 0 };
         if (kind === 'series') { body.monitor = 'all'; }
         api('POST', '/api/v1/media', body).then(function (add) {
           var item = add.body && add.body.item;
@@ -1953,6 +1954,7 @@
         kind: $('request-kind').value,
         title: $('request-title').value,
         year: isNaN(year) ? 0 : year,
+        profile_id: Number($('request-quality').value),
         note: $('request-note').value
       }).then(function (res) {
         if (res.status !== 201 && res.status !== 200) {
@@ -1963,6 +1965,7 @@
         $('request-title').value = '';
         $('request-year').value = '';
         $('request-note').value = '';
+        $('request-quality').value = '0';
         loadRequests();
       });
     });
@@ -2421,7 +2424,7 @@
           searchForFilm(it.id, name, wanted);
         }));
       }
-      /* A book's search is the title's own route, ranked by format (ADR-0049). */
+      /* A book's search is the title's own route (ADR-0049). */
       if (can('acquisition.search') && it.kind === 'book') {
         a.appendChild(button('Search', null, function () {
           searchForBook(it.id, name + (it.author ? ' by ' + it.author : ''), wanted);
@@ -2897,7 +2900,7 @@
   function startAddForRequest(rq) {
     addingFor = { id: rq.id, kind: rq.kind === 'series' ? 'series' : 'movie',
       title: rq.title, year: rq.year || 0, asker: rq.requested_by || 'somebody',
-      searched: false };
+      quality: rq.quality_profile_id || 0, searched: false };
     /* The requests list is on Search itself, so the address is already #find
      * and no hashchange would fire: load the screen here (ADR-0075). */
     if (currentView() === 'find') {
@@ -3001,6 +3004,7 @@
       });
       findMode();
     }
+    loadQualities();
     $('find-requests').hidden = !can('request.submit');
     if (can('request.submit')) { loadRequests(); }
     showAddingFor();
@@ -3040,6 +3044,40 @@
     $('find-year-field').hidden = k !== 'movie' && k !== 'series';
     $('find-profile-field').hidden = k !== 'releases';
     $('search-default').hidden = k !== 'releases';
+  }
+
+  /* The qualities a title can be asked for or added in (ADR-0084): each
+   * profile's name, and which is the default. Read again whenever Search
+   * opens, so a changed default is the one shown. */
+  var qualityList = { profiles: [], defaultId: 0 };
+
+  function loadQualities() {
+    return api('GET', can('request.submit') ? '/api/v1/requests/quality-profiles' : '/api/v1/quality-profiles')
+      .then(function (res) {
+        if (res.status === 200 && res.body) {
+          qualityList = { profiles: res.body.profiles || [], defaultId: res.body.default_id || 0 };
+        }
+        var sel = $('request-quality');
+        fillQualitySelect(sel, Number(sel.value));
+      });
+  }
+
+  /* The default first and chosen, as 0: a title on it follows the default if
+   * that changes. Then every other profile. */
+  function fillQualitySelect(sel, chosen) {
+    clear(sel);
+    var dflt = qualityList.profiles.filter(function (p) { return p.id === qualityList.defaultId; })[0];
+    var first = el('option', null, dflt ? dflt.name + ' (default)' : 'The default');
+    first.value = '0';
+    sel.appendChild(first);
+    qualityList.profiles.forEach(function (p) {
+      if (p === dflt) { return; }
+      var o = el('option', null, p.name);
+      o.value = String(p.id);
+      if (p.id === chosen) { o.selected = true; }
+      sel.appendChild(o);
+    });
+    return sel;
   }
 
   function loadRootsOf(kind) {
@@ -3124,8 +3162,12 @@
         });
       }));
     } else {
+      var quality = fillQualitySelect(el('select'), 0);
+      var field = el('div');
+      labelled(field, 'ask-quality-' + m.provider_id, 'Quality', quality);
+      text.insertBefore(field, acts);
       acts.appendChild(button('Request', 'primary', function (b) {
-        if (kind !== 'series') { return sendRequest(b, m, kind, []); }
+        if (kind !== 'series') { return sendRequest(b, m, kind, [], quality); }
         /* A series: all of it, or the seasons and episodes chosen (ADR-0075). */
         b.disabled = true;
         api('GET', '/api/v1/requests/series/' + m.provider_id + '/seasons').then(function (res) {
@@ -3137,7 +3179,7 @@
           }), 'The whole series');
           picker.box.appendChild(button('Send request', 'primary', function (sb) {
             if (picker.none()) { return refuse('choose a season or an episode, or the whole series'); }
-            sendRequest(sb, m, kind, picker.parts());
+            sendRequest(sb, m, kind, picker.parts(), quality);
           }));
           box.appendChild(picker.box);
         });
@@ -3153,10 +3195,10 @@
 
   /* sendRequest asks for a title the provider named, so approving it can add
    * it without a second search (ADR-0075). */
-  function sendRequest(b, m, kind, parts) {
+  function sendRequest(b, m, kind, parts, quality) {
     b.disabled = true;
     api('POST', '/api/v1/requests', { kind: kind, title: m.title, year: m.year || 0, note: '',
-      tmdb_id: m.provider_id, scope: parts }).then(function (rr) {
+      tmdb_id: m.provider_id, scope: parts, profile_id: Number(quality.value) }).then(function (rr) {
       if (rr.status !== 201 && rr.status !== 200) { b.disabled = false; return fail(rr, 'could not record that request'); }
       b.textContent = 'Requested';
       ok((rr.body && rr.body.message) || 'Requested.');
@@ -3478,6 +3520,9 @@
     var monitor = labelled(box, 'add-monitor-' + m.provider_id,
       'Which episodes do you want?', choices('Choose…', MONITOR_CHOICES));
 
+    var quality = labelled(box, 'add-quality-' + m.provider_id, 'Quality',
+      fillQualitySelect(el('select'), addingFor ? addingFor.quality : 0));
+
     var place = whereItLives(box, m, roots, 'series');
     var root = place.root;
     var folder = place.folder;
@@ -3486,7 +3531,8 @@
     box.appendChild(button('Add series', 'primary', function (b) {
       if (!monitor.value) { return refuse('choose which episodes you want first'); }
       if (root && !root.value) { return refuse('choose where the series lives first'); }
-      var body = { kind: 'series', tmdb_id: m.provider_id, monitor: monitor.value };
+      var body = { kind: 'series', tmdb_id: m.provider_id, monitor: monitor.value,
+        profile_id: Number(quality.value) };
       if (root) { body.root_folder_id = Number(root.value); }
       if (folder.value) { body.folder = folder.value; }
 
@@ -3550,12 +3596,14 @@
         'Add one under Storage, then come back.'));
       return box;
     }
+    var quality = labelled(box, 'add-quality-' + m.provider_id, 'Quality',
+      fillQualitySelect(el('select'), addingFor ? addingFor.quality : 0));
     var place = whereItLives(box, m, roots, 'film');
 
     var opener = null;
     box.appendChild(button('Add film', 'primary', function (b) {
       if (place.root && !place.root.value) { return refuse('choose where the film lives first'); }
-      var body = { kind: 'movie', tmdb_id: m.provider_id };
+      var body = { kind: 'movie', tmdb_id: m.provider_id, profile_id: Number(quality.value) };
       if (place.root) { body.root_folder_id = Number(place.root.value); }
       if (place.folder.value) { body.folder = place.folder.value; }
 
@@ -5282,10 +5330,10 @@
   /* judgedLine says which profile judged a targeted search's results. */
   function judgedLine(b) {
     if (b.book) {
-      return 'ranked by format, EPUB first; a name that does not say its format is refused';
+      return 'most seeders first; a name that does not say its format is refused (EPUB, AZW3, MOBI or PDF)';
     }
     if (b.album) {
-      return 'ranked by format, FLAC first; a name that does not say its format is refused';
+      return 'most seeders first; a name that does not say its format is refused (FLAC, MP3 and so on)';
     }
     if (b.profile) {
       return 'judged by ' + b.profile + (b.profile_default ? ' (the default)' : '');
@@ -5451,14 +5499,14 @@
     });
   }
 
-  /* Searching for one book (ADR-0049): its author and title, ranked by
-   * format. A grab from here is filed as the book's one file. */
+  /* Searching for one book (ADR-0049): its author and title, most
+   * seeders first. A grab from here is filed as the book's one file. */
   function searchForBook(itemID, label, after) {
     return targetedSearch('book', '/api/v1/media/' + itemID + '/search', label, after);
   }
 
-  /* Searching for one album (ADR-0046): the artist and the album, ranked by
-   * format. A grab from here is filed track by track into that album. */
+  /* Searching for one album (ADR-0046): the artist and the album,
+   * most seeders first. A grab from here is filed track by track into that album. */
   function searchForAlbum(albumID, label, after) {
     return targetedSearch('album', '/api/v1/albums/' + albumID + '/search', label, after);
   }

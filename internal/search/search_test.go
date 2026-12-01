@@ -382,13 +382,14 @@ func TestRejectedCandidatesComeBackWithTheirReason(t *testing.T) {
 	}
 }
 
-// Seeders is a liveness signal, not a quality one. Sorting by it first is how a
-// library fills up with whatever happens to be popular.
-func TestSeedersBreakTiesRatherThanDrivingTheOrder(t *testing.T) {
+// ADR-0082: of the releases the profile accepts, the one with the most seeders
+// leads, whatever its quality; a refused one never does, however many it has.
+func TestTheMostSeededAcceptedReleaseLeads(t *testing.T) {
 	searcher := &fakeSearcher{byName: map[string][]indexer.Result{
 		"A": {
-			result("A", "Film.2020.720p.HDTV.x264-POPULAR", 5000),
+			result("A", "Film.2020.HDCAM.x264-REFUSED", 9000),
 			result("A", "Film.2020.1080p.BluRay.x264-QUIET", 3),
+			result("A", "Film.2020.720p.HDTV.x264-POPULAR", 5000),
 		},
 	}}
 	svc := New(fakeSource{defs("A")}, searcher, nil)
@@ -400,8 +401,30 @@ func TestSeedersBreakTiesRatherThanDrivingTheOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	best, _ := resp.Best()
-	if !strings.Contains(best.Title, "QUIET") {
-		t.Errorf("best = %q; the popular low-quality release won", best.Title)
+	if !strings.Contains(best.Title, "POPULAR") {
+		t.Errorf("best = %q, want the accepted release with the most seeders", best.Title)
+	}
+}
+
+// Quality breaks a tie in seeders (ADR-0082).
+func TestEqualSeedersIsBrokenByQuality(t *testing.T) {
+	searcher := &fakeSearcher{byName: map[string][]indexer.Result{
+		"A": {
+			result("A", "Film.2020.720p.HDTV.x264-LOW", 40),
+			result("A", "Film.2020.1080p.BluRay.x264-HIGH", 40),
+		},
+	}}
+	svc := New(fakeSource{defs("A")}, searcher, nil)
+
+	resp, err := svc.Search(context.Background(), Request{
+		Term: "film", Season: -1, Profile: hdProfile(t),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	best, _ := resp.Best()
+	if !strings.Contains(best.Title, "HIGH") {
+		t.Errorf("best = %q, want the better quality of two equally seeded", best.Title)
 	}
 }
 
@@ -426,11 +449,11 @@ func TestEqualQualityIsBrokenBySeeders(t *testing.T) {
 	}
 }
 
-// A PROPER of the same quality outranks the original.
+// A PROPER of the same quality, as well seeded, outranks the original.
 func TestAProperOutranksTheOriginal(t *testing.T) {
 	searcher := &fakeSearcher{byName: map[string][]indexer.Result{
 		"A": {
-			result("A", "Film.2020.1080p.WEB-DL.x264-ORIG", 500, withSize(1)),
+			result("A", "Film.2020.1080p.WEB-DL.x264-ORIG", 5, withSize(1)),
 			result("A", "Film.2020.PROPER.1080p.WEB-DL.x264-FIX", 5, withSize(2)),
 		},
 	}}

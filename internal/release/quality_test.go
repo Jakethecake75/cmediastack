@@ -413,3 +413,23 @@ func TestOperatorPatternsCannotHangThePipeline(t *testing.T) {
 		t.Fatal("a catastrophic-backtracking pattern hung the scorer")
 	}
 }
+
+// ADR-0084: with the most seeders first, a profile that also allowed a lower
+// resolution would mostly fetch it, so each built-in one is what its name says.
+func TestABuiltinProfileIsTheResolutionItNames(t *testing.T) {
+	want := map[string]string{"HD-720p": "720p", "HD-1080p": "1080p", "Ultra-HD": "2160p"}
+	for _, p := range DefaultProfiles() {
+		if err := p.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		only, named := want[p.Name]
+		if !named {
+			continue // Any
+		}
+		for _, res := range []string{"720p", "1080p", "2160p"} {
+			if ok, _ := p.Accepts(Parse("Film.2020." + res + ".WEB-DL.x264-G")); ok != (res == only) {
+				t.Errorf("%s accepts %s: %v", p.Name, res, ok)
+			}
+		}
+	}
+}

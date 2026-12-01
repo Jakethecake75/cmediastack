@@ -317,6 +317,11 @@ func New(cfg Config, guard *egress.Guard, notes []string) (*Engine, error) {
 	// only one — every outbound peer connection goes through the guard.
 	tc.DialForPeerConns = false
 
+	// WebTorrent is on by default in the library. Its peers are WebRTC (ICE and
+	// DTLS) over UDP sockets pion opens itself, which neither the dialer below
+	// nor the proxy nor the kill switch ever sees (ADR-0083).
+	tc.DisableWebtorrent = true
+
 	// Tracker and metainfo HTTP also goes through the guard. This is a separate
 	// path from peer connections and would otherwise use the default transport.
 	tc.HTTPDialContext = guard.For(ProfileName).DialContext

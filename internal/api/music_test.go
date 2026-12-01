@@ -139,8 +139,8 @@ func TestAnAlbumSearchGrabsIntoThatAlbum(t *testing.T) {
 		}
 	}
 	first := cands[0].(map[string]any)
-	if first["title"] != "Portishead - Dummy (1994) [FLAC]" || first["quality"] != "FLAC" {
-		t.Errorf("the FLAC does not lead: %v %v", first["title"], first["quality"])
+	if first["title"] != "Portishead - Dummy (1994) [MP3 320]" || first["quality"] != "MP3-320" {
+		t.Errorf("the MP3, the most seeded, does not lead: %v %v", first["title"], first["quality"])
 	}
 	if len(tickets) == 0 {
 		t.Fatal("no ticket")

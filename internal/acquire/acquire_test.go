@@ -132,7 +132,7 @@ func TestTheQueueIsTheBlocklist(t *testing.T) {
 
 	// Known by hash in the feed: not even fetched. Another release of the
 	// same episode is taken instead.
-	other := rel("Severance.S02E03.720p.HDTV.x264-OTHER", 4, 10)
+	other := rel("Severance.S02E03.1080p.HDTV.x264-OTHER", 4, 10)
 	r.client.feed = []indexer.Result{rel(good, 1, 25), other}
 	r.runRecent()
 	if _, fetched := r.client.snapshot(); len(fetched) != 1 || !strings.HasSuffix(fetched[0], hash(4)) {
@@ -167,7 +167,7 @@ func TestOneDownloadPerWantedItem(t *testing.T) {
 	r := newRig(t, Config{})
 	sev, _ := wantSeverance(r)
 	target := &download.Target{ItemID: sev, Season: 2, Episode: 3}
-	r.queued(7, "Severance.S02E03.720p.HDTV.x264-A", download.StatusDownloading, target)
+	r.queued(7, "Severance.S02E03.1080p.HDTV.x264-A", download.StatusDownloading, target)
 	r.client.feed = []indexer.Result{rel(good, 1, 25)}
 	r.client.byTerm["severance"] = []indexer.Result{rel(good, 1, 25)}
 
@@ -258,13 +258,13 @@ func TestANameThatFitsTwoTitlesIsGrabbedForNeither(t *testing.T) {
 	us := r.addSeries("The Office", 2005, 2316, 3)
 	uk := r.addSeries("The Office", 2001, 2996, 3)
 
-	r.client.feed = []indexer.Result{rel("The.Office.S01E02.720p.HDTV.x264-GRP", 1, 10)}
+	r.client.feed = []indexer.Result{rel("The.Office.S01E02.1080p.HDTV.x264-GRP", 1, 10)}
 	if s := r.runRecent(); len(r.queue.added()) != 0 || !strings.Contains(s, "its name fits both") {
 		t.Fatalf("grabbed %v: %s", r.targets(), s)
 	}
 
 	// A year settles it.
-	r.client.feed = []indexer.Result{rel("The.Office.2005.S01E02.720p.HDTV.x264-GRP", 2, 10)}
+	r.client.feed = []indexer.Result{rel("The.Office.2005.S01E02.1080p.HDTV.x264-GRP", 2, 10)}
 	r.runRecent()
 	if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01E02]", us) {
 		t.Fatalf("grabbed %v, want the 2005 series", got)
@@ -273,7 +273,7 @@ func TestANameThatFitsTwoTitlesIsGrabbedForNeither(t *testing.T) {
 	// The US series is complete; only the UK one is wanted. The release still
 	// fits both titles in the library.
 	r.haveEpisodes(us, 1, 1, 3)
-	r.client.feed = []indexer.Result{rel("The.Office.S01E03.720p.HDTV.x264-GRP", 3, 10)}
+	r.client.feed = []indexer.Result{rel("The.Office.S01E03.1080p.HDTV.x264-GRP", 3, 10)}
 	s := r.runRecent()
 	if len(r.queue.added()) != 1 || !strings.Contains(s, "also fits The Office (2005)") {
 		t.Fatalf("grabbed %v: %s", r.targets(), s)
@@ -290,7 +290,7 @@ func TestANameTwoWantedTitlesAnswerToIsGrabbedForNeither(t *testing.T) {
 	r.addSeries("Kitchen Nightmares", 2007, 2296, 3)
 	r.addSeries("Ramsay's Kitchen Nightmares", 2004, 1220, 3)
 	r.titles.series[1220] = []string{"Kitchen Nightmares"}
-	r.client.feed = []indexer.Result{rel("Kitchen.Nightmares.S01E02.720p.HDTV.x264-GRP", 1, 10)}
+	r.client.feed = []indexer.Result{rel("Kitchen.Nightmares.S01E02.1080p.HDTV.x264-GRP", 1, 10)}
 
 	s := r.runRecent()
 	if len(r.queue.added()) != 0 || !strings.Contains(s, "its name fits both") {
@@ -547,7 +547,7 @@ func TestAlternativeTitlesAreUsedCachedAndBudgeted(t *testing.T) {
 	r := newRig(t, Config{})
 	office := r.addSeries("The Office", 2005, 2316, 1)
 	r.titles.series[2316] = []string{"The Office (US)", "The Office US"}
-	r.client.feed = []indexer.Result{rel("The.Office.US.S01E01.720p.HDTV.x264-GRP", 1, 10)}
+	r.client.feed = []indexer.Result{rel("The.Office.US.S01E01.1080p.HDTV.x264-GRP", 1, 10)}
 
 	r.runRecent()
 	if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01E01]", office) || r.titles.count() != 1 {
@@ -574,7 +574,7 @@ func TestAlternativeTitlesAreUsedCachedAndBudgeted(t *testing.T) {
 	// A failure keeps the names read before, and waits an hour.
 	r2.titles.err = errors.New("provider down")
 	r2.clock.advance(24 * time.Hour)
-	r2.client.feed = []indexer.Result{rel("The.Office.US.S01E02.720p.HDTV.x264-GRP", 2, 10)}
+	r2.client.feed = []indexer.Result{rel("The.Office.US.S01E02.1080p.HDTV.x264-GRP", 2, 10)}
 	r2.runRecent()
 	if n := r2.titles.count(); n != 3 || len(r2.queue.added()) != 1 {
 		t.Fatalf("%d lookups, %d grabs: the names read before should still match", n, len(r2.queue.added()))
@@ -675,7 +675,7 @@ func TestTheTwoPassesNeverGrabTwiceForOneItem(t *testing.T) {
 		wantSeverance(r)
 		r.client.hold = 200 * time.Millisecond
 		r.client.feed = []indexer.Result{rel(good, 1, 25)}
-		r.client.byTerm["severance"] = []indexer.Result{rel("Severance.S02E03.720p.HDTV.x264-B", 2, 25)}
+		r.client.byTerm["severance"] = []indexer.Result{rel("Severance.S02E03.1080p.HDTV.x264-B", 2, 25)}
 		var wg sync.WaitGroup
 		for _, run := range []func(context.Context) (string, error){r.svc.RunRecent, r.svc.RunSearch} {
 			wg.Add(1)

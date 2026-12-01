@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -208,15 +207,6 @@ func (s *Service) SearchAlbum(ctx context.Context, as AlbumSearch) (Response, er
 		c.Accepted, c.Rejection = true, nil
 		c.Target = &Target{ItemID: w.ItemID, Album: w.AlbumID}
 	}
-	sort.SliceStable(resp.Candidates, func(i, j int) bool {
-		a, b := resp.Candidates[i], resp.Candidates[j]
-		if a.Accepted != b.Accepted {
-			return a.Accepted
-		}
-		if a.Score != b.Score {
-			return a.Score > b.Score
-		}
-		return a.Seeders > b.Seeders
-	})
+	sortCandidates(resp.Candidates, nil)
 	return resp, nil
 }

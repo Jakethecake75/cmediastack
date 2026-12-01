@@ -89,7 +89,7 @@ func (r *rig) albumTargets() []string {
 }
 
 // ADR-0047, decisions 1, 2 and 4: a wanted album with its track list is
-// searched for as a person's search would, the best release that is the album
+// searched for as a person's search would, the most seeded that is the album
 // is grabbed and sealed to it, and the grab is audited as the machine's.
 func TestAWantedAlbumIsFetched(t *testing.T) {
 	r := newRig(t, Config{})
@@ -112,13 +112,13 @@ func TestAWantedAlbumIsFetched(t *testing.T) {
 		queries[0].Categories[0] != 3000 {
 		t.Errorf("asked %+v; Third, whose track list is not read, must not be searched for", queries)
 	}
-	if len(fetched) != 1 || !strings.HasSuffix(fetched[0], hash(2)) {
-		t.Errorf("fetched %v, want the FLAC", fetched)
+	if len(fetched) != 1 || !strings.HasSuffix(fetched[0], hash(1)) {
+		t.Errorf("fetched %v, want the most seeded, the MP3", fetched)
 	}
 	if !strings.Contains(summary, "grabbed Portishead — Dummy (1994)") {
 		t.Errorf("summary %q", summary)
 	}
-	if m := r.queue.added()[0]; m.AddedLabel != Label || m.Title != "Portishead - Dummy (1994) [FLAC]" {
+	if m := r.queue.added()[0]; m.AddedLabel != Label || m.Title != "Portishead - Dummy (1994) [MP3 320]" {
 		t.Errorf("queued as %+v", m)
 	}
 	st, ok := r.state(StateKey{Album: true, ID: dummy})
@@ -146,10 +146,10 @@ func TestAWantedAlbumIsFetched(t *testing.T) {
 	}
 
 	// Imported with tracks still missing: grabbed once, not again.
-	if err := r.queueDB.SetStatus(context.Background(), hash(2), download.StatusComplete); err != nil {
+	if err := r.queueDB.SetStatus(context.Background(), hash(1), download.StatusComplete); err != nil {
 		t.Fatal(err)
 	}
-	r.imported(2, "imported")
+	r.imported(1, "imported")
 	r.clock.advance(8 * 24 * time.Hour)
 	if s := r.runAlbums(); !strings.Contains(s, "1 imported once already") {
 		t.Errorf("after the import: %s", s)

@@ -251,6 +251,7 @@ acquisition:
   # default profile it grabs nothing), have seeders, not be named in a language
   # (a dub, or a title not in English: a person's choice), and never have been
   # in the queue before: removing a download is how you say "not that one".
+  # Of what is left, the release with the most seeders is taken.
   # Every grab is in the audit log as acquisition.grabbed by system:acquire.
   automatic: false
 

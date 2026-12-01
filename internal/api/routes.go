@@ -176,6 +176,8 @@ func RegisterRoutes(rt *Router, h *Handlers) {
 	rt.Permission(http.MethodGet, "/api/v1/requests/search", authz.PermSubmitRequest, h.or(h.SearchToRequest))
 	// A series' seasons, to ask for some of them (ADR-0075).
 	rt.Permission(http.MethodGet, "/api/v1/requests/series/{id}/seasons", authz.PermSubmitRequest, h.or(h.SeasonsToRequest))
+	// The qualities a title can be asked for in, by name (ADR-0084).
+	rt.Permission(http.MethodGet, "/api/v1/requests/quality-profiles", authz.PermSubmitRequest, h.or(h.QualityChoices))
 	rt.Permission(http.MethodPost, "/api/v1/requests/{id}/approve", authz.PermApproveRequests, h.or(h.ApproveRequest))
 	rt.Permission(http.MethodPost, "/api/v1/requests/{id}/deny", authz.PermApproveRequests, h.or(h.DenyRequest))
 	// Which library item satisfies an approved request (ADR-0028). Saying which

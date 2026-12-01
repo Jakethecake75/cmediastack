@@ -3,7 +3,7 @@
 Hand this file to a new session to resume. It is the authoritative statement of
 what exists.
 
-**Last updated:** 2026-11-25
+**Last updated:** 2026-11-30
 **Current phase:** 5 (Music and books) — Phase 4's increments 4a–4z and 4aa–4ai complete, and 5a–5g: Phase 5 is complete. Phase 6 works through the known gaps: 6a–6n. Eight of them are
 library and acquisition work done while Phase 4 was open: 4g (migrating from
 Radarr), 4k (episode tracking), 4l (searching for a wanted episode), 4m
@@ -53,7 +53,7 @@ Phase 6 stops at 6n (2026-10-03): the owner deferred audiobooks and anime's
 absolute numbering, to be added if they are needed.
 Phase 7 is the Proxmox deployment: 7a sets a SOCKS5 proxy from the web and adds
 Getting started, with the install scripts and v0.1.0; 7b (v0.1.1) fixes what the
-first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, and 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not.
+first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off.
 **Scope change, 2026-09-26:** the operator is starting a new library rather than
 migrating one. Migrating from Sonarr is dropped; the Radarr importer (4g) stays,
 and does nothing unless a Radarr database is placed in its directory
@@ -66,9 +66,9 @@ and does nothing unless a Radarr database is placed in its directory
 | | |
 |---|---|
 | Go packages | 38 |
-| Tests | 1520, all passing, `go vet` and `-race` clean. Five fuzz targets |
+| Tests | 1530, all passing, `go vet` and `-race` clean. Five fuzz targets |
 | Static analysis | **0 findings** from golangci-lint v2.14.0 and from gosec v2.29.0 run as the SAST job runs it, both pinned in CI (twenty-seven `#nosec`, each with its reason on the line — SECURITY.md). `govulncheck`: nothing reached in a module (run again at 7n, after five advisories published since v0.5.1 were cleared by moving to `anacrolix/torrent` v1.63.0, `golang.org/x/net` v0.63.0, OpenTelemetry v1.47.0 and `gorilla/websocket`'s untagged fix; the standard library's are fixed by the Go patch release CI installs). One advisory against a required module, GO-2026-5932 for `golang.org/x/crypto/openpgp`, is in a package nothing here imports; there is no fixed version. gitleaks: nothing, with seven fake test credentials allowlisted by value |
-| Routes registered | 159 (17 anonymous, 51 admin-hidden, 19 session-only). **0 of 159 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
+| Routes registered | 160 (17 anonymous, 51 admin-hidden, 19 session-only). **0 of 160 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
 | **Can the downloader leak?** | **It refuses to start unless it can prove it cannot.** Verified against the binary: exits non-zero on the wrong interface |
 | **Can you log in?** | **Yes, in a browser.** First run → wizard → login → authenticator enrollment → working session |
 | **Is there a UI?** | **Yes.** No build step, no third-party frontend code |
@@ -561,7 +561,7 @@ first point at which the whole acquisition path is visible to a person —
 | **Fan-out is bounded to 5** | Hitting twenty trackers at once is how an operator earns a ban on all of them simultaneously |
 | **Rejections come back, with reasons** | "Why did it not grab anything?" is the question this category of software is worst at answering. The answer is in the response, not in a debug log nobody enabled |
 | **Deduplication by infohash, falling back to title+size** | Not title alone: two different encodes legitimately share a name, and collapsing them would silently discard the better one. The healthier swarm wins, and `SeenOn` records every indexer that offered it |
-| **Seeders break ties, they do not drive the order** | Seeders is a liveness signal, not a quality one. Sorting by it first is how a library fills up with whatever happens to be popular |
+| **The most seeders first, among what is accepted** | Until 7q seeders only broke ties. The operator chose otherwise (ADR-0082): the profile says what may be grabbed, seeders choose among it, and quality breaks ties |
 | **Rejected candidates sort last** | So `Best()` and the top of the UI are never a refusal |
 | **The search response carries no download URL** | A grab will go through a separate audited endpoint taking the candidate's identity. If the client supplied the URL it would choose what gets downloaded, and every check in the pipeline would become advisory |
 | **Quality profiles are persisted, seeded once** | Re-seeding on every boot would quietly undo an operator's edits and resurrect profiles they deleted — the kind of behaviour people find infuriating and cannot explain. Compiling happens **before** the write, so a bad profile fails when it is saved |
@@ -5792,6 +5792,32 @@ as one). What a stylesheet could not reach was then changed deliberately:
 | Navigation, tabs, a form, the theme toggle and signing out still work; the five changes of ADR-0081 do what it says | The same script's browser checks, twelve of them, run on every pass; not in the tree's Go tests (ADR-0011: no JavaScript test runner) |
 | The templates and scripts still hold the web package's rules | `go test ./internal/web/` |
 
+### Increment 7q (v0.6.3) — choosing the quality, the most seeders first, and WebTorrent off ✅
+
+[ADR-0082](docs/adr/0082-the-most-seeders-first.md),
+[ADR-0083](docs/adr/0083-webtorrent-is-off.md) and
+[ADR-0084](docs/adr/0084-choosing-the-quality.md).
+
+| What | How |
+|---|---|
+| **The most seeders first** | `search.Better` puts accepted releases first, then the most seeded, then quality, revision and score. One function for films, episodes, packs, albums and books, in a person's search and in what is fetched; it replaces four copies. What is accepted has not changed |
+| **Choosing the quality** | **Quality** when a film or series is requested (from a result or in words) or added, starting on the default; kept on the request (migration 0041), shown to the approver, and stored with the title before its search starts |
+| **1080p is 1080p** | The built-in *HD-1080p* and *Ultra-HD* allow only 1080p and 2160p; the migration narrows them only where their allowed list is as shipped |
+| **The advisory** | `github.com/pion/dtls/v3` 3.1.4 → 3.1.13 |
+| **WebTorrent** | Off. The library has it on by default, and its WebRTC peers go around the guard, a SOCKS5 proxy and the kill switch |
+
+#### Verified
+
+| Claim | How it is established |
+|---|---|
+| The most seeded accepted release leads, never a refused one, and quality breaks a tie | `search.TestTheMostSeededAcceptedReleaseLeads`, `search.TestEqualSeedersIsBrokenByQuality` |
+| A title's own profile still decides what may be fetched for it, searched for or recent | `acquire.TestATitlesProfileJudgesWhatIsFetchedForIt` |
+| Albums and books too, on screen and fetched | `search.TestAnAlbumSearchMarksTheMatchesBestFirst`, `search.TestABookSearchMarksTheMatchesBestFirst`, `acquire.TestAWantedAlbumIsFetched`, `acquire.TestAWantedBookIsFetched` |
+| The quality chosen, or the default, is the title's when its search starts, requested or added | `api.TestARequestsQualityIsTheTitlesBeforeItIsSearchedFor`, `api.TestATitleIsAddedInTheQualityChosen` |
+| A title already there and an open request keep theirs; one that cannot be used is refused and leaves nothing behind | `api.TestARequestDoesNotChangeTheQualityOfATitleAlreadyThere`, `api.TestJoiningARequestKeepsItsQuality`, `api.TestAQualityThatCannotBeUsedIsRefused` |
+| A built-in profile is the resolution it names, on a new instance and on an old one | `release.TestABuiltinProfileIsTheResolutionItNames`, `db.TestMigration41NarrowsOnlyTheProfilesAsShipped` |
+| A WebTorrent tracker is never asked, from a .torrent or a magnet | `download.TestWebTorrentTrackersAreNeverAsked` — failed before the fix |
+
 ---
 
 ## Decisions locked
@@ -5875,6 +5901,9 @@ as one). What a stylesheet could not reach was then changed deliberately:
 | 75 | An approved request adds its title and starts the search; a request may name seasons or episodes; a User may ask for a removal, approved only by somebody who may delete; Downloads stable; Clear; a theme switch | [0075](docs/adr/0075-requests-add-themselves-seasons-removals.md) |
 | 76 | Across filesystems an imported file is copied and the download's file becomes a link to it; a finished download never fetches again | [0076](docs/adr/0076-one-copy-seeded-from-the-library.md) |
 | 77 | Casting with Google's Cast sender: the Chromecast fetches the film by a link signed for one file and account | [0077](docs/adr/0077-casting-to-a-chromecast.md) |
+| 84 | The quality is chosen when a film or series is requested or added, starting on the default, and stored before its search starts; each built-in profile but *Any* allows only the resolution it names | [0084](docs/adr/0084-choosing-the-quality.md) |
+| 83 | WebTorrent is off: its WebRTC peers go around the guard, the proxy and the kill switch | [0083](docs/adr/0083-webtorrent-is-off.md) |
+| 82 | Of what meets every criterion, the most seeders first; quality only breaks ties; one order everywhere | [0082](docs/adr/0082-the-most-seeders-first.md) |
 | 81 | A view that is not a tab keeps its tab marked; Health's states and log levels are classes; the theme button is an action; Search has a heading; an absent episode is `aria-disabled`, reachable, and says whether it is missing | [0081](docs/adr/0081-states-the-screens-can-see.md) |
 | 80 | The session cookie lasts to the session's end; 90 days unused or a year by default; film and picture requests never rotate the secret | [0080](docs/adr/0080-staying-signed-in.md) |
 | 79 | A Samsung television app that opens the server; the remote's keys in the web interface for every page, doing nothing off a television; one anonymous file the app loads, held to keys and focus | [0079](docs/adr/0079-a-samsung-television-app.md) |

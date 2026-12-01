@@ -87,6 +87,8 @@ func (svc *Service) Submit(ctx context.Context, nr NewRequest) (Submitted, error
 		return Submitted{}, fmt.Errorf("%w: action must be add or remove, got %q", ErrInvalid, nr.Action)
 	case nr.Action == ActionRemove && nr.MediaItemID <= 0:
 		return Submitted{}, fmt.Errorf("%w: a removal names the library item to remove", ErrInvalid)
+	case nr.Action == ActionRemove && nr.ProfileID != 0:
+		return Submitted{}, fmt.Errorf("%w: a removal has no quality profile to choose", ErrInvalid)
 	case nr.Scope != "" && nr.Kind != KindSeries:
 		return Submitted{}, fmt.Errorf("%w: only a series has seasons and episodes to choose", ErrInvalid)
 	}
