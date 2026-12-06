@@ -3,7 +3,7 @@
 Hand this file to a new session to resume. It is the authoritative statement of
 what exists.
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-05
 **Current phase:** 5 (Music and books) — Phase 4's increments 4a–4z and 4aa–4ai complete, and 5a–5g: Phase 5 is complete. Phase 6 works through the known gaps: 6a–6n. Eight of them are
 library and acquisition work done while Phase 4 was open: 4g (migrating from
 Radarr), 4k (episode tracking), 4l (searching for a wanted episode), 4m
@@ -53,7 +53,7 @@ Phase 6 stops at 6n (2026-10-03): the owner deferred audiobooks and anime's
 absolute numbering, to be added if they are needed.
 Phase 7 is the Proxmox deployment: 7a sets a SOCKS5 proxy from the web and adds
 Getting started, with the install scripts and v0.1.0; 7b (v0.1.1) fixes what the
-first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off.
+first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, and 7r (v0.6.4) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them.
 **Scope change, 2026-09-26:** the operator is starting a new library rather than
 migrating one. Migrating from Sonarr is dropped; the Radarr importer (4g) stays,
 and does nothing unless a Radarr database is placed in its directory
@@ -66,7 +66,7 @@ and does nothing unless a Radarr database is placed in its directory
 | | |
 |---|---|
 | Go packages | 38 |
-| Tests | 1530, all passing, `go vet` and `-race` clean. Five fuzz targets |
+| Tests | 1534, all passing, `go vet` and `-race` clean. Five fuzz targets |
 | Static analysis | **0 findings** from golangci-lint v2.14.0 and from gosec v2.29.0 run as the SAST job runs it, both pinned in CI (twenty-seven `#nosec`, each with its reason on the line — SECURITY.md). `govulncheck`: nothing reached in a module (run again at 7n, after five advisories published since v0.5.1 were cleared by moving to `anacrolix/torrent` v1.63.0, `golang.org/x/net` v0.63.0, OpenTelemetry v1.47.0 and `gorilla/websocket`'s untagged fix; the standard library's are fixed by the Go patch release CI installs). One advisory against a required module, GO-2026-5932 for `golang.org/x/crypto/openpgp`, is in a package nothing here imports; there is no fixed version. gitleaks: nothing, with seven fake test credentials allowlisted by value |
 | Routes registered | 160 (17 anonymous, 51 admin-hidden, 19 session-only). **0 of 160 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
 | **Can the downloader leak?** | **It refuses to start unless it can prove it cannot.** Verified against the binary: exits non-zero on the wrong interface |
@@ -76,7 +76,7 @@ and does nothing unless a Radarr database is placed in its directory
 | **Does it know what a series is missing?** | **Yes.** Episode lists come from the metadata provider and from nowhere else; *wanted* is monitored, aired and absent; a renewed series is noticed. Verified against the live API |
 | **Can you start a library from nothing?** | **Yes, series and films.** Search the provider and add: a series with every season and episode and your choice of which you want, a film straight onto the Wanted list — nothing downloaded, nothing written to disk. Verified against the live API through the binary and in a browser |
 | **Can it fetch what is missing by itself?** | **Yes, when you turn it on** (`acquisition.automatic`, off by default). Every 15 minutes each indexer is asked once for its recent releases and three wanted items are searched for; a release is grabbed only when it is exactly one wanted item, the default profile accepts it, it has seeders and it was never in the queue — five a pass at most, nothing while the tunnel is down, every grab audited as `system:acquire`. The Wanted screen says beside every item what was done and why not. Verified on the running binary: grabbed from the feed, finished, imported, gone from the list |
-| **Can it fetch a whole season at once?** | **Yes — a season pack.** A person's *Search season* offers packs of the season and its single episodes; automatic acquisition grabs a pack for a season that finished airing over a week ago and that it wants every episode of, once the pack's `.torrent` is read and seen to hold them all. The import files each file as the episode its own name says, never over a better file. Verified on the running binary, a person's grab and a machine's, and in Chromium |
+| **Can it fetch a whole season at once?** | **Yes — a season pack, or several seasons in one.** A person's *Search season* offers packs of the season and its single episodes; automatic acquisition grabs a pack for a season that finished airing over a week ago and that it wants every episode of, once the pack's file list is read and seen to hold them all — a `.torrent`'s at once, a magnet's from its peers before any of it downloads (7r). A pack of several seasons is grabbed, before a pack of one, when every season in it qualifies. The import files each file as the episode its own name says, never over a better file. Verified on the running binary, a person's grab and a machine's, and in Chromium |
 | **Does it replace a file with a better one?** | **Yes, when you turn it on** (`acquisition.upgrades`, off by default). A file below its title's quality cutoff is searched for an upgrade at most weekly, after everything missing; only a release the profile says is better is fetched, and the old file goes to the trash. Verified on the running binary |
 | **What about a download that never finishes?** | **A machine gives up its own; a person is told.** After a day with no progress while the instance runs, a download automatic acquisition grabbed is stopped, never grabbed again, and what it was for is searched for afresh; one a person grabbed is marked on the Queue screen and left for them to remove. Each is an `acquisition.stalled` line. Verified on the running binary |
 | **Can it go and get what is missing?** | **Yes, one episode or one film at a time, chosen by a person** — through a Prowlarr or Jackett on your own network. Only a release that *is* the episode or film can be grabbed, and it is filed under it whatever the release calls itself. Every search is judged by the instance's default quality profile unless the person picks another — *HD-1080p* on a new instance, so a camera recording is refused unless somebody asks for it. Verified end to end on the running binary: search, grab, import — `Dune.Part.One.2021` into *Dune (2021)* — gone from the wanted list |
@@ -5818,6 +5818,31 @@ as one). What a stylesheet could not reach was then changed deliberately:
 | A built-in profile is the resolution it names, on a new instance and on an old one | `release.TestABuiltinProfileIsTheResolutionItNames`, `db.TestMigration41NarrowsOnlyTheProfilesAsShipped` |
 | A WebTorrent tracker is never asked, from a .torrent or a magnet | `download.TestWebTorrentTrackersAreNeverAsked` — failed before the fix |
 
+### Increment 7r (v0.6.4) — packs a machine can check: magnets, and several seasons ✅
+
+[ADR-0085](docs/adr/0085-packs-a-machine-can-check.md). Asked for on
+2026-12-05: a finished series should arrive as packs, and episode by episode
+only when there is no pack, or none with seeders. Packs existed (4y, 6g), but
+the machine refused the two kinds most finished series come as.
+
+| What | How |
+|---|---|
+| **Magnet packs** | Added to the queue without starting, so the engine fetches the metadata and no piece (`download.Engine.FilesWhenKnown`). Within two minutes the file list is checked as a `.torrent`'s is; short, or never sent, the download is removed — its row kept, stopped, as the blocklist — and the season falls back to its next pack, then its episodes |
+| **Several seasons** | The machine's season search now matches packs of several seasons holding the season, to the highest listed season for *Complete Series*. One is grabbed only when every season in it is settled and wholly wanted, and is seen to hold every episode of them all (`importer.CheckSeasons`) |
+| **The widest first** | Packs of more seasons are tried before packs of fewer; of one width, the most seeded. A grab records every season it holds, and none of them is searched again in the pass |
+
+#### Verified
+
+Every claim's test was mutation-checked: twelve mutants of the new rules, each
+killed by the test named.
+
+| Claim | How it is established |
+|---|---|
+| A magnet pack is started only once its file list holds the season; short or silent, removed and kept stopped, and the episodes grabbed instead | `acquire.TestAMagnetPackIsCheckedBeforeItDownloads` |
+| The engine returns a magnet's file list without downloading any of it, and stops waiting when told | `download.TestAMagnetsFilesAreKnownBeforeItDownloads` |
+| Several seasons in one pack, complete series included, only when all of them are wanted and settled, before a more seeded pack of one | `acquire.TestAPackOfSeveralSeasonsIsGrabbedWhenAllOfItIsWanted` |
+| The check before downloading wants every episode of every season | `importer.TestCheckSeasonsWantsEverySeason` |
+
 ---
 
 ## Decisions locked
@@ -5901,6 +5926,7 @@ as one). What a stylesheet could not reach was then changed deliberately:
 | 75 | An approved request adds its title and starts the search; a request may name seasons or episodes; a User may ask for a removal, approved only by somebody who may delete; Downloads stable; Clear; a theme switch | [0075](docs/adr/0075-requests-add-themselves-seasons-removals.md) |
 | 76 | Across filesystems an imported file is copied and the download's file becomes a link to it; a finished download never fetches again | [0076](docs/adr/0076-one-copy-seeded-from-the-library.md) |
 | 77 | Casting with Google's Cast sender: the Chromecast fetches the film by a link signed for one file and account | [0077](docs/adr/0077-casting-to-a-chromecast.md) |
+| 85 | Automatic acquisition grabs a magnet pack added unstarted, checked once its peers send the file list and removed if short or silent after two minutes; and a pack of several seasons when every season in it is settled and wholly wanted, the widest first | [0085](docs/adr/0085-packs-a-machine-can-check.md) |
 | 84 | The quality is chosen when a film or series is requested or added, starting on the default, and stored before its search starts; each built-in profile but *Any* allows only the resolution it names | [0084](docs/adr/0084-choosing-the-quality.md) |
 | 83 | WebTorrent is off: its WebRTC peers go around the guard, the proxy and the kill switch | [0083](docs/adr/0083-webtorrent-is-off.md) |
 | 82 | Of what meets every criterion, the most seeders first; quality only breaks ties; one order everywhere | [0082](docs/adr/0082-the-most-seeders-first.md) |

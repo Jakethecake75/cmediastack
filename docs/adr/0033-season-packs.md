@@ -238,7 +238,9 @@ in one folder, and a person can tell which they meant where a rule cannot.
   structure — is skipped, and its episode stays wanted.
 - **The quality in the pack's name is taken for every file in it.** A pack
   that mixes qualities is filed as whatever its name claims.
-- **A magnet-only pack** is never grabbed automatically.
+- **A magnet-only pack** is never grabbed automatically. *(Since
+  [ADR-0085](0085-packs-a-machine-can-check.md) it is: added unstarted and
+  checked once its peers send the file list.)*
 - Everything ADR-0030 lists as not matched — daily shows, scene numbering that
   disagrees with TMDB, a title named in its own language — is not matched for
   packs either.

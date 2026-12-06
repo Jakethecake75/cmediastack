@@ -197,6 +197,11 @@ func (m *Manager) Start(hash string) error { return m.engine.Start(hash) }
 // FilesOf lists what a transfer contains.
 func (m *Manager) FilesOf(hash string) ([]TransferFile, error) { return m.engine.FilesOf(hash) }
 
+// FilesWhenKnown waits for a transfer's metadata and returns its files.
+func (m *Manager) FilesWhenKnown(ctx context.Context, hash string) ([]TransferFile, error) {
+	return m.engine.FilesWhenKnown(ctx, hash)
+}
+
 // FilesOnDisk lists what a transfer left on disk; see Engine.FilesOnDisk.
 func (m *Manager) FilesOnDisk(hash string) ([]TransferFile, error) { return m.engine.FilesOnDisk(hash) }
 

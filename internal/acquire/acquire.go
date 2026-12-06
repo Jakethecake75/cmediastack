@@ -77,6 +77,9 @@ const (
 
 	// passDeadline bounds one pass, whatever the indexers do.
 	passDeadline = 10 * time.Minute
+	// packFileListWait is how long a grab waits for peers to send a magnet
+	// pack's file list before giving it up (ADR-0085, decision 1).
+	packFileListWait = 2 * time.Minute
 	// maxAttempts is how many candidates one item's grab tries when fetching
 	// fails, before the item is left for the next pass.
 	maxAttempts = 3
@@ -149,6 +152,9 @@ type Want struct {
 	Author string
 	// Daily says the episode's series is searched by air date (ADR-0064).
 	Daily bool
+	// LastSeason is, for a pack of several seasons, the last of them: the
+	// pack holds Season to LastSeason (ADR-0085). Zero for one season.
+	LastSeason int
 }
 
 // airDate is an episode's air date as a release names it, empty for anything
@@ -195,6 +201,15 @@ type seasonKey struct {
 
 // seasonOf is the season an episode want belongs to.
 func (w Want) seasonOf() seasonKey { return seasonKey{ItemID: w.ItemID, Season: w.Season} }
+
+// seasons is every season a pack want holds, in order.
+func (w Want) seasons() []seasonKey {
+	out := []seasonKey{w.seasonOf()}
+	for n := w.Season + 1; n <= w.LastSeason; n++ {
+		out = append(out, seasonKey{ItemID: w.ItemID, Season: n})
+	}
+	return out
+}
 
 // packOf is the whole-season want an episode want's season makes.
 func (w Want) packOf() Want {
@@ -251,6 +266,10 @@ func (w Want) Name() string {
 		}
 		return name + " by " + w.Author
 	}
+	if w.Pack && w.LastSeason > 0 {
+		return fmt.Sprintf("%s S%02d-S%02d (seasons %d to %d)", w.Title, w.Season, w.LastSeason,
+			w.Season, w.LastSeason)
+	}
 	if w.Pack {
 		return fmt.Sprintf("%s S%02d (the whole season)", w.Title, w.Season)
 	}
@@ -275,7 +294,7 @@ func (w Want) target() search.Target {
 		return search.Target{ItemID: w.ItemID, Film: true}
 	}
 	if w.Pack {
-		return search.Target{ItemID: w.ItemID, Season: w.Season, Pack: true}
+		return search.Target{ItemID: w.ItemID, Season: w.Season, LastSeason: w.LastSeason, Pack: true}
 	}
 	return search.Target{ItemID: w.ItemID, Season: w.Season, Episode: w.Episode}
 }
@@ -313,6 +332,10 @@ type Queue interface {
 	AddMagnet(ctx context.Context, magnet string, meta download.Meta) (download.Transfer, error)
 	AddTorrent(data []byte, meta download.Meta) (download.Transfer, error)
 	Start(hash string) error
+	// FilesWhenKnown waits for a magnet's file list; Remove drops a pack it
+	// showed short (ADR-0085).
+	FilesWhenKnown(ctx context.Context, hash string) ([]download.TransferFile, error)
+	Remove(hash string) error
 }
 
 // Titles names what else a series or a film is called. *metadata.Service is
@@ -352,9 +375,10 @@ type Config struct {
 	Upgrades bool
 }
 
-// PackCheck says whether a .torrent holds every wanted episode of a season, and
-// what it holds when it does not (importer.CheckPack over the file list).
-type PackCheck func(torrent []byte, season int, want map[int]bool) (ok bool, why string)
+// PackCheck says whether a pack's file list holds every wanted episode of
+// seasons first to last — want is each season's episode numbers — and what it
+// holds when it does not (importer.CheckSeasons).
+type PackCheck func(files []download.TransferFile, first, last int, want map[int]map[int]bool) (ok bool, why string)
 
 // Deps is what New needs. Titles, Gate, Audit, Log and PackCheck may be nil;
 // with no PackCheck, no season pack is ever grabbed (ADR-0033, decision 5).
@@ -479,8 +503,11 @@ type pass struct {
 	// settled is every settled season's episode numbers; packable the ones a
 	// pack may be grabbed for — every episode wanted and none in flight — and
 	// seasonSearched the ones this pass has already searched as a season.
-	settled        map[seasonKey][]int
-	packable       map[seasonKey]bool
+	settled  map[seasonKey][]int
+	packable map[seasonKey]bool
+	// lastSeason is each series' highest listed regular season: how far a
+	// complete-series pack spans (ADR-0085).
+	lastSeason     map[int64]int
 	seasonSearched map[seasonKey]bool
 	// titleProfiles are the titles' own profiles read this pass (ADR-0035).
 	titleProfiles map[int64]*release.StoredProfile
@@ -565,7 +592,7 @@ func (s *Service) begin(ctx context.Context, how string) (p *pass, summary strin
 		unlock()
 		return nil, "", nil, err
 	}
-	settled, err := s.store.SettledSeasons(ctx)
+	settled, lastSeason, err := s.store.SettledSeasons(ctx)
 	if err != nil {
 		unlock()
 		return nil, "", nil, err
@@ -580,6 +607,7 @@ func (s *Service) begin(ctx context.Context, how string) (p *pass, summary strin
 		ownOnly:   map[titleKey]bool{},
 
 		settled:        settled,
+		lastSeason:     lastSeason,
 		packable:       map[seasonKey]bool{},
 		seasonSearched: map[seasonKey]bool{},
 		titleProfiles:  map[int64]*release.StoredProfile{},
@@ -696,8 +724,8 @@ func (p *pass) wholeSeasonOpen(sk seasonKey) bool {
 	return true
 }
 
-// cover is every episode a grab for a want would hold: a season's every
-// episode for a pack, and for an episode every one its release name spans.
+// cover is every episode a grab for a want would hold: every episode of every
+// season of a pack, and for an episode every one its release name spans.
 func (p *pass) cover(c search.Candidate, w Want) []Key {
 	if w.Album > 0 || w.Book {
 		return []Key{w.Key()}
@@ -705,10 +733,11 @@ func (p *pass) cover(c search.Candidate, w Want) []Key {
 	if !w.Pack {
 		return covered(c.Parsed, w.Key())
 	}
-	numbers := p.settled[w.seasonOf()]
-	out := make([]Key, 0, len(numbers))
-	for _, n := range numbers {
-		out = append(out, Key{ItemID: w.ItemID, Season: w.Season, Episode: n})
+	var out []Key
+	for _, sk := range w.seasons() {
+		for _, n := range p.settled[sk] {
+			out = append(out, Key{ItemID: w.ItemID, Season: sk.Season, Episode: n})
+		}
 	}
 	return out
 }
@@ -992,9 +1021,17 @@ func (s *Service) eligible(ctx context.Context, p *pass, c search.Candidate, w W
 		return false, fmt.Sprintf("its name also fits %s, which is in the library too, "+
 			"so it could be either", other), nil
 	}
-	if w.Pack && !p.wholeSeasonOpen(w.seasonOf()) {
+	if w.Pack && w.LastSeason == 0 && !p.wholeSeasonOpen(w.seasonOf()) {
 		return false, "not every episode of the season is wanted and free, so only single " +
 			"episodes are grabbed for it", nil
+	}
+	if w.Pack && w.LastSeason > 0 {
+		for _, sk := range w.seasons() {
+			if !p.wholeSeasonOpen(sk) {
+				return false, fmt.Sprintf("it holds seasons %d to %d, and not every episode of "+
+					"season %d is wanted, free and finished airing", w.Season, w.LastSeason, sk.Season), nil
+			}
+		}
 	}
 	for _, k := range p.cover(c, w) {
 		if k == w.Key() {
@@ -1092,7 +1129,7 @@ func (s *Service) RunSearch(ctx context.Context) (string, error) {
 	var lines []string
 	// searched counts searches, which is the budget; answered counts the due
 	// items those searches answered for, which a season's search does for
-	// every episode of it.
+	// every episode of every season it grabbed (counted at the end).
 	searched, answered, failedN := 0, 0, 0
 	capped := false
 	for _, w := range due {
@@ -1115,7 +1152,6 @@ func (s *Service) RunSearch(ctx context.Context) (string, error) {
 			}
 			p.seasonSearched[sk] = true
 			searched++
-			answered += len(p.seasonWants(sk))
 			more, failed, err := s.searchSeason(ctx, p, sk, states)
 			if errors.Is(err, search.ErrNoIndexers) {
 				return "", ErrNoIndexers
@@ -1178,6 +1214,11 @@ func (s *Service) RunSearch(ctx context.Context) (string, error) {
 		}
 	}
 
+	for _, w := range due {
+		if !w.Film && p.seasonSearched[w.seasonOf()] {
+			answered++
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "searched for %d of %d due: %s", answered, len(due), strings.Join(lines, "; "))
 	if rest := len(due) - answered; rest > 0 {
@@ -1208,6 +1249,9 @@ func (s *Service) searchSeason(ctx context.Context, p *pass, sk seasonKey,
 	resp, err := s.finder.SearchSeason(ctx, search.SeasonSearch{
 		Want:     search.SeasonWant{ItemID: sk.ItemID, Titles: titles, Year: pw.Year, Season: sk.Season},
 		Episodes: p.settled[sk], Profile: &s.profileFor(ctx, p, pw).Profile,
+		// Packs of several seasons holding this one are matched too, and
+		// grabbed only when all of them are wanted (ADR-0085, decision 2).
+		LastSeason: p.lastSeason[sk.ItemID],
 	})
 	if errors.Is(err, search.ErrNoIndexers) {
 		return nil, false, err
@@ -1228,14 +1272,23 @@ func (s *Service) searchSeason(ctx context.Context, p *pass, sk seasonKey,
 		return []string{"failed for " + pw.Name() + " — " + why}, true, nil
 	}
 
-	detail, refusal, err := s.pickPack(ctx, p, pw, resp)
+	detail, got, refusal, err := s.pickPack(ctx, p, pw, resp)
 	if err != nil {
 		return nil, false, err
 	}
 	if detail != "" {
-		s.recordSeason(ctx, p, sk, State{Outcome: OutcomeGrabbed, SearchedAt: now, NextAt: now,
-			Detail: "grabbed " + detail + " (the whole season)"})
-		return []string{"grabbed " + pw.Name() + " (" + detail + ")"}, false, nil
+		whole := " (the whole season)"
+		if got.LastSeason > 0 {
+			whole = fmt.Sprintf(" (seasons %d to %d)", got.Season, got.LastSeason)
+		}
+		// Every season the pack holds is answered: none is searched again
+		// this pass.
+		for _, held := range got.seasons() {
+			p.seasonSearched[held] = true
+			s.recordSeason(ctx, p, held, State{Outcome: OutcomeGrabbed, SearchedAt: now, NextAt: now,
+				Detail: "grabbed " + detail + whole})
+		}
+		return []string{"grabbed " + got.Name() + " (" + detail + ")"}, false, nil
 	}
 
 	for _, w := range wants {
@@ -1267,39 +1320,50 @@ func (s *Service) searchSeason(ctx context.Context, p *pass, sk seasonKey,
 	return lines, false, nil
 }
 
-// pickPack grabs the best eligible pack of a season among a season search's
-// results. It returns what was grabbed, or why no pack was.
-func (s *Service) pickPack(ctx context.Context, p *pass, pw Want, resp search.Response) (string, string, error) {
+// pickPack grabs the best eligible pack holding a season among a season
+// search's results: the widest first — several seasons before one — and of
+// one width the most seeded (ADR-0085, decision 3). It returns what was
+// grabbed and the want it was grabbed for, or why no pack was.
+func (s *Service) pickPack(ctx context.Context, p *pass, pw Want, resp search.Response) (string, Want, string, error) {
+	var packs []search.Candidate
+	for _, c := range resp.Candidates {
+		if c.Target != nil && c.Target.Pack && c.Target.ItemID == pw.ItemID &&
+			c.Target.Season <= pw.Season && pw.Season <= max(c.Target.LastSeason, c.Target.Season) {
+			packs = append(packs, c)
+		}
+	}
+	width := func(t *search.Target) int { return max(t.LastSeason, t.Season) - t.Season }
+	sort.SliceStable(packs, func(i, j int) bool { return width(packs[i].Target) > width(packs[j].Target) })
+
 	var refusals tally
 	attempts := 0
-	for _, c := range resp.Candidates {
-		if c.Target == nil || !c.Target.Pack || c.Target.ItemID != pw.ItemID || c.Target.Season != pw.Season {
-			continue
-		}
-		ok, why, err := s.eligible(ctx, p, c, pw)
+	for _, c := range packs {
+		w := pw
+		w.Season, w.LastSeason = c.Target.Season, c.Target.LastSeason
+		ok, why, err := s.eligible(ctx, p, c, w)
 		if err != nil {
-			return "", "", err
+			return "", Want{}, "", err
 		}
 		if !ok {
 			refusals.add(why)
 			continue
 		}
-		detail, gerr := s.grab(ctx, p, c, pw)
+		detail, gerr := s.grab(ctx, p, c, w)
 		switch {
 		case gerr == nil:
-			return detail, "", nil
+			return detail, w, "", nil
 		case errors.Is(gerr, errNoLongerWanted), errors.Is(gerr, errStartedMeanwhile):
-			return "", gerr.Error(), nil
-		case errors.Is(gerr, errGrabbedBefore), errors.Is(gerr, errPackMagnet), errors.Is(gerr, errPackShort):
+			return "", Want{}, gerr.Error(), nil
+		case errors.Is(gerr, errGrabbedBefore), errors.Is(gerr, errPackShort):
 			refusals.add(gerr.Error())
 		default:
 			refusals.add(gerr.Error())
 			if attempts++; attempts >= maxAttempts {
-				return "", refusals.String(), nil
+				return "", Want{}, refusals.String(), nil
 			}
 		}
 	}
-	return "", refusals.String(), nil
+	return "", Want{}, refusals.String(), nil
 }
 
 // due lists what a search pass may look for, in order: never searched first,
@@ -1497,13 +1561,13 @@ var (
 	errStartedMeanwhile = errors.New("a download for it started while this pass ran")
 	errGrabbedBefore    = errors.New("it was grabbed before (a release already in the queue " +
 		"is never grabbed again)")
-	errPackMagnet = errors.New("the pack is offered only as a magnet link, which says nothing " +
-		"about what is inside until peers supply it; a person can grab it from the season's search")
+	errPackNoFileList = errors.New("no peer sent the pack's file list in time, so what it " +
+		"holds could not be checked")
 	errPackShort = errors.New("the pack does not hold the season")
 )
 
-// stillWanted asks again about a want just before a grab: for a season, about
-// every one of its episodes.
+// stillWanted asks again about a want just before a grab: for a pack, about
+// every episode of every season it holds.
 func (s *Service) stillWanted(ctx context.Context, p *pass, w Want) (bool, error) {
 	if w.Upgrade {
 		return s.store.StillUpgradable(ctx, w)
@@ -1511,14 +1575,16 @@ func (s *Service) stillWanted(ctx context.Context, p *pass, w Want) (bool, error
 	if !w.Pack {
 		return s.store.StillWanted(ctx, w)
 	}
-	wants := p.seasonWants(w.seasonOf())
-	if len(wants) != len(p.settled[w.seasonOf()]) {
-		return false, nil
-	}
-	for _, e := range wants {
-		ok, err := s.store.StillWanted(ctx, e)
-		if err != nil || !ok {
-			return false, err
+	for _, sk := range w.seasons() {
+		wants := p.seasonWants(sk)
+		if len(wants) != len(p.settled[sk]) {
+			return false, nil
+		}
+		for _, e := range wants {
+			ok, err := s.store.StillWanted(ctx, e)
+			if err != nil || !ok {
+				return false, err
+			}
 		}
 	}
 	return true, nil
@@ -1582,20 +1648,20 @@ func (s *Service) grab(ctx context.Context, p *pass, c search.Candidate, w Want)
 		s.noteFailure(c)
 		return "", errGrabbedBefore
 	}
-	if w.Pack {
-		// Seen to hold the season before anything is downloaded (ADR-0033,
-		// decision 5). Remembered either way, for the same reason as above.
-		if len(got.Torrent) == 0 {
+	// A pack is seen to hold its seasons before anything is downloaded
+	// (ADR-0033, decision 5), and remembered either way, for the same reason
+	// as above. A .torrent's file list is read now; a magnet's once peers
+	// send it, below.
+	magnetPack := w.Pack && len(got.Torrent) == 0
+	if w.Pack && !magnetPack {
+		files, ferr := download.TorrentFiles(got.Torrent)
+		if ferr != nil {
 			s.noteFailure(c)
-			return "", errPackMagnet
+			return "", fmt.Errorf("%w: %s", errPackShort, ferr.Error())
 		}
-		want := map[int]bool{}
-		for _, k := range cov {
-			want[k.Episode] = true
-		}
-		if ok, why := s.packs(got.Torrent, w.Season, want); !ok {
+		if err := s.checkPack(files, w, cov); err != nil {
 			s.noteFailure(c)
-			return "", fmt.Errorf("%w: %s", errPackShort, why)
+			return "", err
 		}
 	}
 
@@ -1604,7 +1670,8 @@ func (s *Service) grab(ctx context.Context, p *pass, c search.Candidate, w Want)
 		AddedLabel: Label,
 		SeedRatio:  got.SeedRatio, SeedTime: got.SeedTime,
 		Target: &download.Target{ItemID: target.ItemID, Season: target.Season,
-			Episode: target.Episode, Film: target.Film, Pack: target.Pack, Album: target.Album, Book: target.Book},
+			Episode: target.Episode, Film: target.Film, Pack: target.Pack, LastSeason: target.LastSeason,
+			Album: target.Album, Book: target.Book},
 	}
 	var t download.Transfer
 	if got.Magnet != "" {
@@ -1616,6 +1683,29 @@ func (s *Service) grab(ctx context.Context, p *pass, c search.Candidate, w Want)
 		s.noteFailure(c)
 		s.auditGrab(ctx, p.how, c, w, hash, got.IndexerName, audit.OutcomeFailure, err.Error())
 		return "", fmt.Errorf("%s could not be added to the queue: %w", c.Title, err)
+	}
+	if magnetPack {
+		// Added and not started, so it fetches its file list and no piece
+		// (ADR-0085, decision 1). Short, or never sent: removed, its row kept
+		// stopped so it is never grabbed again.
+		wait, cancel := context.WithTimeout(ctx, packFileListWait)
+		files, ferr := s.queue.FilesWhenKnown(wait, t.InfoHash)
+		cancel()
+		cerr := errPackNoFileList
+		if ferr == nil {
+			cerr = s.checkPack(files, w, cov)
+		} else {
+			s.log.Info("a magnet pack's file list did not arrive",
+				slog.String("title", c.Title), slog.String("error", ferr.Error()))
+		}
+		if cerr != nil {
+			if rerr := s.queue.Remove(t.InfoHash); rerr != nil {
+				s.log.Error("a magnet pack refused before downloading could not be removed",
+					slog.String("info_hash", t.InfoHash), slog.String("error", rerr.Error()))
+			}
+			s.noteFailure(c)
+			return "", cerr
+		}
 	}
 	// A magnet has no metadata yet, so there may be nothing to start until it
 	// resolves; the engine begins when it can. The same as a person's grab.
@@ -1631,6 +1721,22 @@ func (s *Service) grab(ctx context.Context, p *pass, c search.Candidate, w Want)
 		slog.String("indexer", got.IndexerName), slog.String("how", p.how),
 		slog.String("info_hash", t.InfoHash))
 	return fmt.Sprintf("%s, from %s", c.Title, got.IndexerName), nil
+}
+
+// checkPack says whether a pack's files hold every episode its grab covers,
+// or why not.
+func (s *Service) checkPack(files []download.TransferFile, w Want, cov []Key) error {
+	want := map[int]map[int]bool{}
+	for _, k := range cov {
+		if want[k.Season] == nil {
+			want[k.Season] = map[int]bool{}
+		}
+		want[k.Season][k.Episode] = true
+	}
+	if ok, why := s.packs(files, w.Season, max(w.LastSeason, w.Season), want); !ok {
+		return fmt.Errorf("%w: %s", errPackShort, why)
+	}
+	return nil
 }
 
 // auditGrab writes the line an operator answerable for their instance reads

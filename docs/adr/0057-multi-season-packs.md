@@ -72,7 +72,9 @@ fetch the same episodes again beside it.
 
 ## Known limitations
 
-- **Automatic acquisition never grabs one** (decision 1).
+- **Automatic acquisition never grabs one** (decision 1). *(Since
+  [ADR-0085](0085-packs-a-machine-can-check.md) it does, when every season in
+  the pack is settled and wholly wanted.)*
 - **A file named only `03 - Title.mkv` or `E03` inside several seasons** is
   left in the download.
 - **A complete-series pack of a running series** holds the seasons that

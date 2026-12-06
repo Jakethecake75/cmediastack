@@ -672,6 +672,25 @@ func (e *Engine) Start(hash string) error {
 	return nil
 }
 
+// FilesWhenKnown is FilesOf once the transfer's metadata has arrived, waiting
+// for it until ctx ends. It wants no piece: a magnet added and not started
+// fetches only its metadata, so its file list can be checked before any of it
+// downloads (ADR-0085).
+func (e *Engine) FilesWhenKnown(ctx context.Context, hash string) ([]TransferFile, error) {
+	t, err := e.lookup(hash)
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case <-t.GotInfo():
+	case <-t.Closed():
+		return nil, fmt.Errorf("download: %s was removed before its metadata arrived", hash)
+	case <-ctx.Done():
+		return nil, fmt.Errorf("download: no peer sent the metadata of %s: %w", hash, ctx.Err())
+	}
+	return e.FilesOf(hash)
+}
+
 // Seal stops a finished transfer from fetching anything again (ADR-0076). Its
 // file may now be a link to the library's copy; a piece that will not read
 // from there — the file moved to the trash, or renamed — must not be fetched
@@ -983,6 +1002,7 @@ func filesUnder(dir string) ([]TransferFile, error) {
 // in a listing that is also used for display.
 //
 // Metadata is required, so a magnet that has not resolved returns nothing.
+// FilesWhenKnown waits for it.
 func (e *Engine) FilesOf(hash string) ([]TransferFile, error) {
 	t, err := e.lookup(hash)
 	if err != nil {

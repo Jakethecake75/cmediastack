@@ -509,26 +509,29 @@ func (s *Store) seasonNumbers(ctx context.Context, sk seasonKey) ([]int, error) 
 const settledFor = 7 * 24 * time.Hour
 
 // settledKeys is which seasons are settled, read in full before their
-// episodes are asked for.
-func (s *Store) settledKeys(ctx context.Context) (map[seasonKey]bool, error) {
+// episodes are asked for, and each series' highest regular season with an
+// episode listed.
+func (s *Store) settledKeys(ctx context.Context) (map[seasonKey]bool, map[int64]int, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.item_id, s.number, s.episode_count, COUNT(e.id), COUNT(e.aired_at), MAX(e.aired_at)
 		FROM season s JOIN episode e ON e.season_id = s.id
 		WHERE s.number > 0
 		GROUP BY s.id`)
 	if err != nil {
-		return nil, fmt.Errorf("acquire: reading which seasons are settled: %w", err)
+		return nil, nil, fmt.Errorf("acquire: reading which seasons are settled: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	settled := map[seasonKey]bool{}
+	lastSeason := map[int64]int{}
 	cutoff := s.now().UTC().Add(-settledFor)
 	for rows.Next() {
 		var sk seasonKey
 		var declared, listed, dated int
 		var last sql.NullString
 		if err := rows.Scan(&sk.ItemID, &sk.Season, &declared, &listed, &dated, &last); err != nil {
-			return nil, fmt.Errorf("acquire: reading which seasons are settled: %w", err)
+			return nil, nil, fmt.Errorf("acquire: reading which seasons are settled: %w", err)
 		}
+		lastSeason[sk.ItemID] = max(lastSeason[sk.ItemID], sk.Season)
 		if listed == 0 || listed != declared || dated != listed || !last.Valid {
 			continue
 		}
@@ -539,32 +542,35 @@ func (s *Store) settledKeys(ctx context.Context) (map[seasonKey]bool, error) {
 		settled[sk] = true
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("acquire: reading which seasons are settled: %w", err)
+		return nil, nil, fmt.Errorf("acquire: reading which seasons are settled: %w", err)
 	}
-	return settled, nil
+	return settled, lastSeason, nil
 }
 
 // SettledSeasons is every settled season's episode numbers (ADR-0033, decision
 // 5): every episode the provider lists has aired, as many are listed as the
 // provider said the season has, and the last aired more than a week ago.
 // Season 0 never: specials are not a season anybody releases as one.
-func (s *Store) SettledSeasons(ctx context.Context) (map[seasonKey][]int, error) {
+//
+// lastSeason is each series' highest regular season with an episode listed:
+// how far a complete-series pack spans (ADR-0057, ADR-0085).
+func (s *Store) SettledSeasons(ctx context.Context) (map[seasonKey][]int, map[int64]int, error) {
 	if err := authz.RequirePermission(ctx, authz.PermBrowse); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	settled, err := s.settledKeys(ctx)
+	settled, lastSeason, err := s.settledKeys(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := map[seasonKey][]int{}
 	for sk := range settled {
 		numbers, err := s.seasonNumbers(ctx, sk)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out[sk] = numbers
 	}
-	return out, nil
+	return out, lastSeason, nil
 }
 
 // covered is every episode a release spans, when its name spans the episode it

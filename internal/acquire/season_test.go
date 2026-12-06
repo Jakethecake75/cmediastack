@@ -243,19 +243,6 @@ func TestAPackMustBeSeenToHoldTheSeason(t *testing.T) {
 		}
 	})
 
-	t.Run("a magnet link", func(t *testing.T) {
-		r := newRig(t, Config{})
-		sev := settledSeverance(r)
-		r.client.byTerm["severance"] = []indexer.Result{rel(pack1, 1, 90)} // answered with a magnet
-		r.runSearch()
-		if got := r.targets(); len(got) != 0 {
-			t.Fatalf("grabbed %v from a magnet link", got)
-		}
-		st, _ := r.state(StateKey{ID: r.episodeID(sev, 1, 1)})
-		if !strings.Contains(st.Detail, "magnet") {
-			t.Errorf("state %+v; want the refusal to say it was a magnet link", st)
-		}
-	})
 }
 
 func TestASeasonDownloadHoldsEveryEpisode(t *testing.T) {
@@ -349,5 +336,178 @@ func TestAPackOfSeveralSeasonsHoldsEachOfThem(t *testing.T) {
 	}
 	if len(m) != 5 {
 		t.Errorf("%d in flight, want the five episodes of seasons 1 and 2", len(m))
+	}
+}
+
+// episodeFiles is a pack's file list as peers would send it: one file per
+// season and episode.
+func episodeFiles(eps ...[2]int) []download.TransferFile {
+	var out []download.TransferFile
+	for _, e := range eps {
+		out = append(out, download.TransferFile{
+			Path: fmt.Sprintf("%s/Severance.S%02dE%02d.1080p.WEB-DL-GRP.mkv", pack1, e[0], e[1]), Bytes: 900 << 20})
+	}
+	return out
+}
+
+// A pack offered only as a magnet is added without starting, and started only
+// once the file list its peers send holds the season; otherwise it is removed,
+// and the season's episodes are grabbed one at a time (ADR-0085, decision 1).
+func TestAMagnetPackIsCheckedBeforeItDownloads(t *testing.T) {
+	episode1 := "Severance.S01E01.1080p.WEB-DL.H264-GRP"
+	offer := func(t *testing.T, files []download.TransferFile) (*rig, int64) {
+		r := newRig(t, Config{})
+		sev := settledSeverance(r)
+		r.client.byTerm["severance"] = []indexer.Result{rel(pack1, 1, 90), rel(episode1, 2, 20)}
+		if files != nil {
+			r.queue.files = map[string][]download.TransferFile{hash(1): files}
+		}
+		return r, sev
+	}
+
+	t.Run("holding the season", func(t *testing.T) {
+		r, sev := offer(t, episodeFiles([2]int{1, 1}, [2]int{1, 2}, [2]int{1, 3}))
+		summary := r.runSearch()
+		if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01]", sev) {
+			t.Fatalf("grabbed for %v, want the season's magnet pack (summary: %s)", got, summary)
+		}
+		if fmt.Sprint(r.queue.started) != fmt.Sprint([]string{hash(1)}) || len(r.queue.removed) != 0 {
+			t.Errorf("started %v, removed %v; want the pack started once checked", r.queue.started, r.queue.removed)
+		}
+	})
+
+	for _, tc := range []struct {
+		name  string
+		files []download.TransferFile
+		why   string
+	}{
+		{"short of the season", episodeFiles([2]int{1, 1}, [2]int{1, 2}), "holds 2 of the season's 3 episodes"},
+		{"its file list never sent", nil, "no peer sent the pack's file list"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, sev := offer(t, tc.files)
+			summary := r.runSearch()
+			for _, h := range r.queue.started {
+				if h == hash(1) {
+					t.Fatalf("the pack was started (summary: %s)", summary)
+				}
+			}
+			if fmt.Sprint(r.queue.removed) != fmt.Sprint([]string{hash(1)}) {
+				t.Errorf("removed %v; want the pack removed", r.queue.removed)
+			}
+			var status string
+			if err := r.database.QueryRowContext(context.Background(),
+				`SELECT status FROM download_queue WHERE info_hash = ?`, hash(1)).Scan(&status); err != nil {
+				t.Fatal(err)
+			}
+			if status != download.StatusStopped {
+				t.Errorf("the pack's row is %q; it stays, stopped, so it is never grabbed again", status)
+			}
+			if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01 %d S01E01]", sev, sev) {
+				t.Errorf("added %v; want the pack, then the episode instead", got)
+			}
+			st, _ := r.state(StateKey{ID: r.episodeID(sev, 1, 3)})
+			if !strings.Contains(st.Detail, tc.why) {
+				t.Errorf("E03: %+v; want the pack's refusal, %q", st, tc.why)
+			}
+		})
+	}
+}
+
+// severanceSeasons is Severance with two settled seasons, of three episodes
+// and two, nothing on disk.
+func severanceSeasons(r *rig) int64 {
+	r.t.Helper()
+	id := r.addSeries("Severance", 2022, 95396, 3, 2)
+	r.clock.advance(8 * 24 * time.Hour)
+	return id
+}
+
+var bothSeasons = [][2]int{{1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2}}
+
+// A pack of several seasons is grabbed by the machine only when every season
+// in it is wholly wanted and settled, and before a pack of one season
+// (ADR-0085, decisions 2 and 3).
+func TestAPackOfSeveralSeasonsIsGrabbedWhenAllOfItIsWanted(t *testing.T) {
+	const both = "Severance.S01-S02.1080p.WEB-DL.H264-GRP"
+	const complete = "Severance.The.Complete.Series.1080p.WEB-DL.H264-GRP"
+
+	t.Run("the widest first", func(t *testing.T) {
+		r := newRig(t, Config{})
+		sev := severanceSeasons(r)
+		// Season 2 aired last, so it is searched first; its own pack is the
+		// most seeded.
+		r.client.byTerm["severance"] = []indexer.Result{
+			rel("Severance.S02.1080p.WEB-DL.H264-GRP", 1, 90), rel(both, 2, 20)}
+		r.queue.files = map[string][]download.TransferFile{
+			hash(1): episodeFiles(bothSeasons[3:]...), hash(2): episodeFiles(bothSeasons...)}
+
+		summary := r.runSearch()
+		if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01-S02]", sev) {
+			t.Fatalf("grabbed for %v, want both seasons as one pack (summary: %s)", got, summary)
+		}
+		if queries, _ := r.client.snapshot(); len(queries) != 1 {
+			t.Errorf("%d searches; the pack answered for season 2 as well", len(queries))
+		}
+		if !strings.Contains(summary, "searched for 5 of 5 due") {
+			t.Errorf("summary %q", summary)
+		}
+		st, _ := r.state(StateKey{ID: r.episodeID(sev, 2, 2)})
+		if st.Outcome != OutcomeGrabbed || !strings.Contains(st.Detail, "seasons 1 to 2") {
+			t.Errorf("S02E02: %+v; want it grabbed with the pack", st)
+		}
+	})
+
+	t.Run("a complete series", func(t *testing.T) {
+		r := newRig(t, Config{})
+		sev := severanceSeasons(r)
+		r.client.byTerm["severance"] = []indexer.Result{rel(complete, 1, 20)}
+		r.queue.files = map[string][]download.TransferFile{hash(1): episodeFiles(bothSeasons...)}
+		summary := r.runSearch()
+		if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01-S02]", sev) {
+			t.Fatalf("grabbed for %v (summary: %s)", got, summary)
+		}
+	})
+
+	t.Run("short of a season", func(t *testing.T) {
+		r := newRig(t, Config{})
+		sev := severanceSeasons(r)
+		r.client.byTerm["severance"] = []indexer.Result{rel(both, 2, 20), rel(pack1, 1, 9)}
+		r.queue.files = map[string][]download.TransferFile{
+			hash(1): episodeFiles(bothSeasons[:3]...), hash(2): episodeFiles(bothSeasons[:4]...)}
+		summary := r.runSearch()
+		if got := r.targets(); fmt.Sprint(got) != fmt.Sprintf("[%d S01-S02 %d S01]", sev, sev) {
+			t.Fatalf("added %v; want the wide pack refused once seen short, then season 1's (summary: %s)",
+				got, summary)
+		}
+		if fmt.Sprint(r.queue.removed) != fmt.Sprint([]string{hash(2)}) {
+			t.Errorf("removed %v", r.queue.removed)
+		}
+	})
+
+	for _, tc := range []struct {
+		name  string
+		setup func(r *rig, sev int64)
+	}{
+		{"a season held in part", func(r *rig, sev int64) { r.haveEpisodes(sev, 2, 1, 1) }},
+		{"a season still airing", func(r *rig, sev int64) {
+			r.exec(`INSERT INTO season (id, item_id, number, episode_count, updated_at) VALUES (903, ?, 3, 1, 'x')`, sev)
+			r.exec(`INSERT INTO episode (item_id, season_id, season_number, number, updated_at)
+			        VALUES (?, 903, 3, 1, 'x')`, sev)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, Config{})
+			sev := severanceSeasons(r)
+			tc.setup(r, sev)
+			r.client.byTerm["severance"] = []indexer.Result{rel(complete, 2, 90), rel(pack1, 1, 9)}
+			r.queue.files = map[string][]download.TransferFile{
+				hash(1): episodeFiles(bothSeasons[:3]...), hash(2): episodeFiles(bothSeasons...)}
+			summary := r.runSearch()
+			if got := r.targets(); len(got) == 0 || got[0] != fmt.Sprintf("%d S01", sev) {
+				t.Fatalf("added %v; want season 1's own pack, not one holding what is not wanted (summary: %s)",
+					got, summary)
+			}
+		})
 	}
 }

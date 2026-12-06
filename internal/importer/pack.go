@@ -47,18 +47,6 @@ type PackPlan struct {
 	Skipped []Rejection
 }
 
-// Holds reports which episodes the plan's files hold, for a pack of one
-// season.
-func (p PackPlan) Holds() map[int]bool {
-	out := map[int]bool{}
-	for _, f := range p.Files {
-		for _, e := range f.Episodes {
-			out[e] = true
-		}
-	}
-	return out
-}
-
 // SelectPack is Select for a pack: the same allowlist, sample markers, size
 // floor and relative-size rule, and then every video that survives rather
 // than the largest. Every episode of a season is about the same size, so
@@ -170,23 +158,35 @@ func PlanSeasons(files []Candidate, first, last int, listed map[int]map[int]bool
 	return plan
 }
 
-// CheckPack says whether a pack's file list holds every wanted episode of its
-// season, as the import would read it, and what it holds when it does not.
-// Automatic acquisition asks this of a .torrent's file list before queueing a
-// pack (ADR-0033, decision 5): a "pack" that is an archive, or half a season,
-// would download in full and import nothing.
-func CheckPack(files []Candidate, season int, want map[int]bool) (bool, string) {
-	holds := PlanPack(files, season, nil).Holds()
-	have := 0
-	for e := range want {
-		if holds[e] {
-			have++
+// CheckSeasons says whether a pack's file list holds every wanted episode of
+// seasons first to last, as the import would read it, and what it holds when
+// it does not. want is each season's wanted episode numbers. Automatic
+// acquisition asks this of a pack's file list before any of it downloads
+// (ADR-0033, decision 5; ADR-0085): a "pack" that is an archive, or half a
+// season, would download in full and import nothing.
+func CheckSeasons(files []Candidate, first, last int, want map[int]map[int]bool) (bool, string) {
+	holds := map[[2]int]bool{}
+	for _, f := range PlanSeasons(files, first, last, nil).Files {
+		for _, e := range f.Episodes {
+			holds[[2]int{f.Season, e}] = true
 		}
 	}
-	if have < len(want) {
-		return false, fmt.Sprintf("it holds %d of the season's %d episodes", have, len(want))
+	have, total := 0, 0
+	for season, eps := range want {
+		for e := range eps {
+			total++
+			if holds[[2]int{season, e}] {
+				have++
+			}
+		}
 	}
-	return true, ""
+	switch {
+	case have == total:
+		return true, ""
+	case first == last:
+		return false, fmt.Sprintf("it holds %d of the season's %d episodes", have, total)
+	}
+	return false, fmt.Sprintf("it holds %d of the %d episodes of seasons %d to %d", have, total, first, last)
 }
 
 // packEpisodes reads the season and episodes a file of a pack of seasons

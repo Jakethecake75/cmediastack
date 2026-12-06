@@ -451,3 +451,28 @@ func TestAPackOfSeveralSeasonsFilesEachAsItsOwnSeason(t *testing.T) {
 		}
 	}
 }
+
+// The check before a pack downloads wants every wanted episode of every season
+// in its span, each read from its own file's name (ADR-0085, decision 2).
+func TestCheckSeasonsWantsEverySeason(t *testing.T) {
+	files := []Candidate{
+		{Path: "S1/Severance.S01E01.1080p.WEB-DL-GRP.mkv", Bytes: 20 * mib},
+		{Path: "S1/Severance.S01E02.1080p.WEB-DL-GRP.mkv", Bytes: 20 * mib},
+		{Path: "S2/Severance.S02E01.1080p.WEB-DL-GRP.mkv", Bytes: 20 * mib},
+		{Path: "S2/Severance.S02E01.sample.mkv", Bytes: mib},
+	}
+	want := map[int]map[int]bool{1: {1: true, 2: true}, 2: {1: true}}
+	if ok, why := CheckSeasons(files, 1, 2, want); !ok {
+		t.Errorf("refused a pack holding everything wanted: %s", why)
+	}
+	want[2][2] = true
+	if ok, why := CheckSeasons(files, 1, 2, want); ok || why != "it holds 3 of the 4 episodes of seasons 1 to 2" {
+		t.Errorf("ok %v, %q; S02E02 is not in the pack", ok, why)
+	}
+	// One season's pack says so in one season's words, and a file of another
+	// season holds nothing of it.
+	if ok, why := CheckSeasons(files, 2, 2, map[int]map[int]bool{2: {1: true, 2: true}}); ok ||
+		why != "it holds 1 of the season's 2 episodes" {
+		t.Errorf("ok %v, %q", ok, why)
+	}
+}

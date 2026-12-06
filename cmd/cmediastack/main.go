@@ -1642,16 +1642,12 @@ func reportStalls(ctx context.Context, log *audit.Logger, stalls []download.Stal
 
 // checkPack reads a pack's .torrent and says whether its files hold every
 // wanted episode of the season (ADR-0033, decision 5). Only names are read.
-func checkPack(torrent []byte, season int, want map[int]bool) (bool, string) {
-	files, err := download.TorrentFiles(torrent)
-	if err != nil {
-		return false, err.Error()
-	}
+func checkPack(files []download.TransferFile, first, last int, want map[int]map[int]bool) (bool, string) {
 	cands := make([]importer.Candidate, 0, len(files))
 	for _, f := range files {
 		cands = append(cands, importer.Candidate{Path: f.Path, Bytes: f.Bytes})
 	}
-	return importer.CheckPack(cands, season, want)
+	return importer.CheckSeasons(cands, first, last, want)
 }
 
 // runImports takes every finished, not-yet-imported download into the library.

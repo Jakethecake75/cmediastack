@@ -157,6 +157,11 @@ type fakeQueue struct {
 	mu    sync.Mutex
 	metas []download.Meta
 	fail  error
+	// files is the file list a magnet's peers send, by hash; a hash with
+	// none never sends one. started and removed are what was done to each.
+	files   map[string][]download.TransferFile
+	started []string
+	removed []string
 }
 
 func (q *fakeQueue) AddMagnet(ctx context.Context, magnet string, meta download.Meta) (download.Transfer, error) {
@@ -204,7 +209,30 @@ func (q *fakeQueue) AddTorrent(data []byte, meta download.Meta) (download.Transf
 	return download.Transfer{InfoHash: h}, nil
 }
 
-func (q *fakeQueue) Start(string) error { return nil }
+func (q *fakeQueue) Start(h string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.started = append(q.started, h)
+	return nil
+}
+
+func (q *fakeQueue) FilesWhenKnown(ctx context.Context, h string) ([]download.TransferFile, error) {
+	q.mu.Lock()
+	files, ok := q.files[h]
+	q.mu.Unlock()
+	if !ok {
+		return nil, context.DeadlineExceeded
+	}
+	return files, nil
+}
+
+// Remove marks the row stopped, as the manager does.
+func (q *fakeQueue) Remove(h string) error {
+	q.mu.Lock()
+	q.removed = append(q.removed, h)
+	q.mu.Unlock()
+	return q.store.SetStatus(context.Background(), h, download.StatusStopped)
+}
 
 func (q *fakeQueue) added() []download.Meta {
 	q.mu.Lock()
@@ -317,16 +345,12 @@ func newRig(t *testing.T, cfg Config) *rig {
 	}
 	svc, err := New(Deps{
 		Store: r.store, Finder: finder, Queue: r.queue, Titles: r.titles,
-		PackCheck: func(torrent []byte, season int, want map[int]bool) (bool, string) {
-			files, err := download.TorrentFiles(torrent)
-			if err != nil {
-				return false, err.Error()
-			}
+		PackCheck: func(files []download.TransferFile, first, last int, want map[int]map[int]bool) (bool, string) {
 			cands := make([]importer.Candidate, 0, len(files))
 			for _, f := range files {
 				cands = append(cands, importer.Candidate{Path: f.Path, Bytes: f.Bytes})
 			}
-			return importer.CheckPack(cands, season, want)
+			return importer.CheckSeasons(cands, first, last, want)
 		},
 		Profiles: profiles, Audit: audit.New(database, c.now), Now: c.now,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -512,6 +536,8 @@ func (r *rig) targets() []string {
 			out = append(out, "nothing")
 		case m.Target.Film:
 			out = append(out, fmt.Sprintf("film %d", m.Target.ItemID))
+		case m.Target.Pack && m.Target.LastSeason > 0:
+			out = append(out, fmt.Sprintf("%d S%02d-S%02d", m.Target.ItemID, m.Target.Season, m.Target.LastSeason))
 		case m.Target.Pack:
 			out = append(out, fmt.Sprintf("%d S%02d", m.Target.ItemID, m.Target.Season))
 		default:
