@@ -1116,7 +1116,9 @@ reaches) found three vulnerabilities in modules the torrent library pulls in —
 imported but not reached. All four modules are now at fixed releases; the
 audit reports none reached and none imported. What remains is
 `golang.org/x/crypto/openpgp`, which has no fix and which nothing here imports.
-The new `go.sum` lines were checked against the checksum database, and
+`pion/dtls` has since moved twice more for advisories nothing here reaches,
+since WebTorrent — its only user — is off (ADR-0083): to 3.1.13 at v0.6.3, and
+to 3.1.14 at v0.6.5 for two client authentication bypasses. The new `go.sum` lines were checked against the checksum database, and
 `go mod verify` passes.
 
 **The secret scan** (gitleaks) flagged seven values, every one a made-up
