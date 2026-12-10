@@ -76,6 +76,12 @@ func startTracked(t *testing.T, guard *egress.Guard, announce string) {
 	_ = e.Start(hash)
 }
 
+// eventually bounds a wait for something that must happen. It returns as soon
+// as it does, so the bound costs nothing when it passes; it is long because a
+// shared runner under -race once took more than ten seconds to make the
+// first announce, failing a release on a guard that worked.
+const eventually = 60 * time.Second
+
 func within(d time.Duration, done func() bool) bool {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
@@ -98,7 +104,7 @@ func TestTrackerAnnouncesGoThroughTheGuard(t *testing.T) {
 	// silence above is the guard's and not a torrent that never announced.
 	srv2, openHits := announces(t)
 	startTracked(t, testGuard(t, true), srv2.URL+"/announce")
-	if !within(10*time.Second, func() bool { return openHits.Load() > 0 }) {
+	if !within(eventually, func() bool { return openHits.Load() > 0 }) {
 		t.Fatal("with the gate open the tracker was never announced to, so the test above proves nothing")
 	}
 }
@@ -140,7 +146,7 @@ func TestUDPTrackersAreRefusedUnderAProxy(t *testing.T) {
 	}
 
 	startTracked(t, testGuard(t, true), tracker) // direct: the control
-	if !within(10*time.Second, func() bool { return packets.Load() > 0 }) {
+	if !within(eventually, func() bool { return packets.Load() > 0 }) {
 		t.Fatal("a direct engine never announced over UDP, so the test above proves nothing")
 	}
 }
@@ -164,7 +170,7 @@ func TestWebTorrentTrackersAreNeverAsked(t *testing.T) {
 	}
 
 	startTracked(t, guard, srv.URL+"/announce") // the control: the same server over HTTP
-	if !within(10*time.Second, func() bool { return hits.Load() > 0 }) {
+	if !within(eventually, func() bool { return hits.Load() > 0 }) {
 		t.Fatal("the server was never reached over HTTP either, so the test above proves nothing")
 	}
 }
@@ -215,7 +221,7 @@ func TestPeerConnectionAttemptsAndFailuresAreCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = shut.Start(hash)
-	if !within(5*time.Second, func() bool { return shut.Connections().Failed > 0 }) {
+	if !within(eventually, func() bool { return shut.Connections().Failed > 0 }) {
 		t.Fatalf("a refused connection was not counted: %+v", shut.Connections())
 	}
 	c := shut.Connections()
@@ -231,7 +237,7 @@ func TestPeerConnectionAttemptsAndFailuresAreCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = open.Start(hash)
-	if !within(5*time.Second, func() bool { return open.Connections().Attempted > 0 }) {
+	if !within(eventually, func() bool { return open.Connections().Attempted > 0 }) {
 		t.Fatal("a connection that worked was not counted as attempted")
 	}
 	if c := open.Connections(); c.Failed != 0 || c.LastError != "" {
@@ -297,7 +303,7 @@ func TestUDPTrackersGoThroughAProxyThatRelaysUDP(t *testing.T) {
 	}
 	_ = e.Start(hash)
 
-	if !within(10*time.Second, func() bool { return announced.Load() > 0 }) {
+	if !within(eventually, func() bool { return announced.Load() > 0 }) {
 		t.Fatalf("the UDP tracker was never announced to through the proxy; the proxy relayed %+v", srv.Sent())
 	}
 	for _, d := range srv.Sent() {
@@ -307,7 +313,7 @@ func TestUDPTrackersGoThroughAProxyThatRelaysUDP(t *testing.T) {
 	}
 	// The peer is dialled as soon as it is learned — through the proxy, which
 	// here relays only UDP — so a connection attempt is the proof it arrived.
-	if !within(5*time.Second, func() bool { return e.Connections().Attempted > 0 }) {
+	if !within(eventually, func() bool { return e.Connections().Attempted > 0 }) {
 		t.Errorf("the tracker's peer was never tried: %+v", e.Connections())
 	}
 	if !strings.Contains(strings.Join(e.Notes(), " "), "UDP trackers go through the proxy") {
@@ -366,7 +372,7 @@ func TestAPeerThroughAProxySendsData(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = leecher.Start(hash)
-	if !within(30*time.Second, func() bool { l := leecher.List(); return len(l) == 1 && l[0].Done }) {
+	if !within(eventually, func() bool { l := leecher.List(); return len(l) == 1 && l[0].Done }) {
 		t.Fatalf("through the proxy the download did not finish: %+v, connections %+v, proxy relayed %v",
 			leecher.List(), leecher.Connections(), srv.Connects)
 	}
@@ -397,7 +403,7 @@ func TestUDPTrackersAreAlsoAskedOverHTTPWhenTheProxyRefusesUDP(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = e.Start(hash)
-	if !within(10*time.Second, func() bool { return hits.Load() > 0 }) {
+	if !within(eventually, func() bool { return hits.Load() > 0 }) {
 		t.Fatalf("the udp:// tracker was not asked over HTTP; the proxy relayed %v", proxy.Connects)
 	}
 	if len(proxy.Connects) == 0 || proxy.Connects[0] != "localhost:"+port {
@@ -438,7 +444,7 @@ func TestATransferSaysHowItIsDoing(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = leecher.Start(hash)
-	if !within(30*time.Second, func() bool { l := leecher.List(); return len(l) == 1 && l[0].Done }) {
+	if !within(eventually, func() bool { l := leecher.List(); return len(l) == 1 && l[0].Done }) {
 		t.Fatal("the download did not finish")
 	}
 	tr := leecher.List()[0]
@@ -500,7 +506,7 @@ func TestWaitingPeersAreCounted(t *testing.T) {
 		}
 	}
 	_ = e.Start(hash)
-	if !within(5*time.Second, func() bool { l := e.List(); return len(l) == 1 && l[0].Waiting > 0 && l[0].Connecting > 0 }) {
+	if !within(eventually, func() bool { l := e.List(); return len(l) == 1 && l[0].Waiting > 0 && l[0].Connecting > 0 }) {
 		t.Fatalf("no peer counted as waiting and connecting: %+v", e.List())
 	}
 	if l := e.List()[0]; l.Connected+l.Connecting+l.Waiting != l.Peers {
