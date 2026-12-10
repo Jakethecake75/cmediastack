@@ -314,6 +314,8 @@ func (h *Handlers) ConvertFile(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, playback.ErrNoSuchFile), errors.Is(err, importer.ErrFileNotFound):
 		writeProblem(w, http.StatusNotFound, "no such file")
+	case errors.Is(err, playback.ErrNoSuchAudioTrack):
+		writeProblem(w, http.StatusBadRequest, "this file has no audio track with that index")
 	case errors.Is(err, playback.ErrRemuxWouldNotHelp):
 		// 409, not 400: the request was well formed and the file is real. What
 		// is wrong is that this particular conversion would not achieve
@@ -349,6 +351,13 @@ func convertOptions(q url.Values) (playback.StreamOptions, string) {
 			return opts, "a transcode is 720 or 1080 pixels tall, and nothing else"
 		}
 		opts.Height = h
+	}
+	if raw := q.Get("audio_track"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			return opts, "audio_track is a stream index from the file's audio list"
+		}
+		opts.AudioTrack = &n
 	}
 	return opts, ""
 }

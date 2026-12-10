@@ -3,7 +3,7 @@
 Hand this file to a new session to resume. It is the authoritative statement of
 what exists.
 
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-09
 **Current phase:** 5 (Music and books) — Phase 4's increments 4a–4z and 4aa–4ai complete, and 5a–5g: Phase 5 is complete. Phase 6 works through the known gaps: 6a–6n. Eight of them are
 library and acquisition work done while Phase 4 was open: 4g (migrating from
 Radarr), 4k (episode tracking), 4l (searching for a wanted episode), 4m
@@ -53,7 +53,7 @@ Phase 6 stops at 6n (2026-10-03): the owner deferred audiobooks and anime's
 absolute numbering, to be added if they are needed.
 Phase 7 is the Proxmox deployment: 7a sets a SOCKS5 proxy from the web and adds
 Getting started, with the install scripts and v0.1.0; 7b (v0.1.1) fixes what the
-first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, and 7r (v0.6.4, v0.6.5) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them, and moves `pion/dtls` past two more advisories.
+first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, 7r (v0.6.4, v0.6.5) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them, and moves `pion/dtls` past two more advisories, and 7s (v0.6.6) lets the television's remote reach the player's buttons, converts a film whose sound a browser would play in silence, and lets the player choose the sound's language.
 **Scope change, 2026-09-26:** the operator is starting a new library rather than
 migrating one. Migrating from Sonarr is dropped; the Radarr importer (4g) stays,
 and does nothing unless a Radarr database is placed in its directory
@@ -66,7 +66,7 @@ and does nothing unless a Radarr database is placed in its directory
 | | |
 |---|---|
 | Go packages | 38 |
-| Tests | 1534, all passing, `go vet` and `-race` clean. Five fuzz targets |
+| Tests | 1535, all passing, `go vet` and `-race` clean. Five fuzz targets |
 | Static analysis | **0 findings** from golangci-lint v2.14.0 and from gosec v2.29.0 run as the SAST job runs it, both pinned in CI (twenty-seven `#nosec`, each with its reason on the line — SECURITY.md). `govulncheck`: nothing reached in a module (run again at 7n, after five advisories published since v0.5.1 were cleared by moving to `anacrolix/torrent` v1.63.0, `golang.org/x/net` v0.63.0, OpenTelemetry v1.47.0 and `gorilla/websocket`'s untagged fix; the standard library's are fixed by the Go patch release CI installs). One advisory against a required module, GO-2026-5932 for `golang.org/x/crypto/openpgp`, is in a package nothing here imports; there is no fixed version. gitleaks: nothing, with seven fake test credentials allowlisted by value |
 | Routes registered | 160 (17 anonymous, 51 admin-hidden, 19 session-only). **0 of 160 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
 | **Can the downloader leak?** | **It refuses to start unless it can prove it cannot.** Verified against the binary: exits non-zero on the wrong interface |
@@ -5844,6 +5844,27 @@ killed by the test named.
 | Several seasons in one pack, complete series included, only when all of them are wanted and settled, before a more seeded pack of one | `acquire.TestAPackOfSeveralSeasonsIsGrabbedWhenAllOfItIsWanted` |
 | The check before downloading wants every episode of every season | `importer.TestCheckSeasonsWantsEverySeason` |
 
+### Increment 7s (v0.6.6) — the remote reaches the player's buttons, and the sound is chosen ✅
+
+[ADR-0086](docs/adr/0086-the-remote-reaches-the-buttons-and-the-sound-is-chosen.md).
+Reported on 2026-12-09: on the television nothing in the player but seeking
+could be reached; in Chrome on Windows some films played with no sound; and a
+film with several languages could not be switched from its default.
+
+| What | How |
+|---|---|
+| **The remote** | A move out of something that holds its target is measured from its middle (`remote.js` `distance`): the picture holds every control, so from its edges none was ever that way. Back from a player button returns to the picture, where left and right seek |
+| **Silent films** | `askTheBrowser` no longer argues for a sound the server refused (AC3, E-AC3, DTS, TrueHD): it asked only about the picture, and Chrome dropped the sound. Such a film is converted, its sound re-encoded to AAC |
+| **Choosing the sound** | `/convert?audio_track=` carries a stream from the file's audio list, refused with 400 when the file has none by that index (`playback.ChooseAudio`). Settings → Language names each track, plays the chosen one from the current second, and remembers its language in the browser; a film whose default is another language starts in the remembered one, and a cast carries it |
+
+#### Verified
+
+| Claim | How it is established |
+|---|---|
+| The chosen track is the one ffmpeg maps, re-encoded when it must be; a missing one refused | `playback.TestAChosenAudioTrackIsTheOneConverted` — mutation-verified |
+| `audio_track` is read, and a negative or non-numeric one refused | `api.TestConvertOptionsAreParsedOrRefused` — mutation-verified |
+| An AC3 default is converted with sound decoded; Language lists both, switches, is remembered and used next time; the remote reaches Subtitles, Playback speed and Settings and opens them, and Back steps out one level at a time | Google Chrome against a live instance, with a desktop and a television user agent (ADR-0086). The remote before the change reached nothing from the picture. Not in the tree's Go tests (ADR-0011: no JavaScript test runner) |
+
 ---
 
 ## Decisions locked
@@ -5927,6 +5948,7 @@ killed by the test named.
 | 75 | An approved request adds its title and starts the search; a request may name seasons or episodes; a User may ask for a removal, approved only by somebody who may delete; Downloads stable; Clear; a theme switch | [0075](docs/adr/0075-requests-add-themselves-seasons-removals.md) |
 | 76 | Across filesystems an imported file is copied and the download's file becomes a link to it; a finished download never fetches again | [0076](docs/adr/0076-one-copy-seeded-from-the-library.md) |
 | 77 | Casting with Google's Cast sender: the Chromecast fetches the film by a link signed for one file and account | [0077](docs/adr/0077-casting-to-a-chromecast.md) |
+| 86 | The remote measures a move out of what holds its target from its middle; Back from a player button returns to the picture; the sound is never argued for with the browser; a conversion carries a chosen `audio_track`, refused unless the file has it; Settings → Language, remembered in the browser | [0086](docs/adr/0086-the-remote-reaches-the-buttons-and-the-sound-is-chosen.md) |
 | 85 | Automatic acquisition grabs a magnet pack added unstarted, checked once its peers send the file list and removed if short or silent after two minutes; and a pack of several seasons when every season in it is settled and wholly wanted, the widest first | [0085](docs/adr/0085-packs-a-machine-can-check.md) |
 | 84 | The quality is chosen when a film or series is requested or added, starting on the default, and stored before its search starts; each built-in profile but *Any* allows only the resolution it names | [0084](docs/adr/0084-choosing-the-quality.md) |
 | 83 | WebTorrent is off: its WebRTC peers go around the guard, the proxy and the kill switch | [0083](docs/adr/0083-webtorrent-is-off.md) |

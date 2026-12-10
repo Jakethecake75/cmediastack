@@ -149,6 +149,9 @@ type StreamOptions struct {
 	// HEVC is the browser saying it decodes HEVC Main10 and shows HDR, so
 	// such a file is copied rather than transcoded (ADR-0072).
 	HEVC bool
+	// AudioTrack is the stream index of the sound the viewer chose, in place
+	// of the file's default (ADR-0086); nil is the default.
+	AudioTrack *int
 }
 
 // DefaultHeight is a transcode's picture when the viewer does not choose.

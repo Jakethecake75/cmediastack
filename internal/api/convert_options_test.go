@@ -21,9 +21,13 @@ func TestConvertOptionsAreParsedOrRefused(t *testing.T) {
 	if got, problem := convertOptions(url.Values{}); problem != "" || got != (playback.StreamOptions{}) {
 		t.Errorf("nothing asked: %+v, %q", got, problem)
 	}
+	if got, _ := convertOptions(url.Values{"audio_track": {"0"}}); got.AudioTrack == nil || *got.AudioTrack != 0 {
+		t.Errorf("audio_track=0 was not read (ADR-0086)")
+	}
 	for _, q := range []url.Values{
 		{"start": {"-5"}}, {"start": {"1.5"}}, {"start": {"soon"}},
 		{"height": {"2160"}}, {"height": {"720;x"}},
+		{"audio_track": {"-1"}}, {"audio_track": {"0:a"}},
 	} {
 		if _, problem := convertOptions(q); problem == "" {
 			t.Errorf("%v was accepted", q)

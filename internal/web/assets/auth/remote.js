@@ -44,6 +44,13 @@
    * picks the one under it over a nearer one beside it. */
   function distance(from, to, dir) {
     var a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    /* A move out of something that holds what it moves to starts from its
+     * middle: the player's picture holds every control, and from its edges
+     * none of them is ever wholly that way (ADR-0086). */
+    if (from.contains(to)) {
+      var x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2;
+      a = { left: x, right: x, top: y, bottom: y };
+    }
     var along, across;
     if (dir === 'down') {
       along = b.top - a.bottom; across = gap(a.left, a.right, b.left, b.right);

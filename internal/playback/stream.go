@@ -325,22 +325,30 @@ func (s *Service) PlanConversion(ctx context.Context, fileID int64,
 	if err != nil {
 		return RemuxPlan{}, Probe{}, err
 	}
-	client := ChromeLike
+	return PlanConvert(probe, clientFor(hevc), target), probe, nil
+}
+
+func clientFor(hevc bool) Client {
 	if hevc {
-		client = ChromeLikeHEVC
+		return ChromeLikeHEVC
 	}
-	return PlanConvert(probe, client, target), probe, nil
+	return ChromeLike
 }
 
 // Convert streams a converted version of a file.
 func (s *Service) Convert(w http.ResponseWriter, r *http.Request, fileID int64,
 	target AudioTarget, opts StreamOptions) error {
 
-	plan, _, err := s.PlanConversion(r.Context(), fileID, target, opts.HEVC)
+	probe, err := s.Inspect(r.Context(), fileID)
 	if err != nil {
 		return err
 	}
-	return s.remuxer.Stream(w, r, fileID, plan, target, opts)
+	if opts.AudioTrack != nil {
+		if probe, err = ChooseAudio(probe, *opts.AudioTrack); err != nil {
+			return err
+		}
+	}
+	return s.remuxer.Stream(w, r, fileID, PlanConvert(probe, clientFor(opts.HEVC), target), target, opts)
 }
 
 // Conversions reports how many are running and how many are allowed.

@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -100,6 +101,26 @@ func DefaultAudio(streams []AudioStream) (AudioStream, bool) {
 		}
 	}
 	return streams[0], true
+}
+
+// ErrNoSuchAudioTrack is a chosen sound the file does not have.
+var ErrNoSuchAudioTrack = errors.New("playback: this file has no audio track with that index")
+
+// ChooseAudio makes the audio stream with this index the one DefaultAudio
+// picks, so every plan carries it (ADR-0086). p is not changed.
+func ChooseAudio(p Probe, index int) (Probe, error) {
+	audio := make([]AudioStream, len(p.Audio))
+	found := false
+	for i, a := range p.Audio {
+		a.Default = a.Index == index
+		found = found || a.Default
+		audio[i] = a
+	}
+	if !found {
+		return p, ErrNoSuchAudioTrack
+	}
+	p.Audio = audio
+	return p, nil
 }
 
 // Decide works out whether p can be handed to c as it is.

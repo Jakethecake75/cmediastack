@@ -4050,8 +4050,10 @@
       var serverSaysNo = !info.direct_play;
       var browserSaysYes = serverSaysNo && askTheBrowser(info);
       var at = info.resume_ms > 0 ? info.resume_ms / 1000 : 0;
+      var direct = !serverSaysNo || browserSaysYes;
+      var track = preferredTrack(info);
 
-      if (!serverSaysNo || browserSaysYes) {
+      if (direct && track === undefined) {
         message(null);
         if (serverSaysNo) {
           caveat('This server did not expect your browser to play this file, but ' +
@@ -4059,12 +4061,11 @@
         }
         (info.caveats || []).forEach(caveat);
         playDirect(video, info, at);
-      } else if (info.can_convert) {
+      } else if (direct || info.can_convert) {
+        /* A browser cannot choose a film's sound, so a remembered language
+         * other than the default is a conversion that carries it (ADR-0086). */
         message(null);
-        playConverted(video, info, at, {
-          mode: info.convert_copies_hevc ? 'copy' : (info.convert_transcodes_video ? 'transcode' : 'remux'),
-          height: 1080
-        });
+        playConverted(video, info, at, { mode: convertMode(info), height: 1080, audio: track });
       } else {
         /* Nothing will play it: every reason, and why converting would not
          * help either. */
@@ -4084,6 +4085,27 @@
       }
     });
   };
+
+  function convertMode(info) {
+    return info.convert_copies_hevc ? 'copy' : (info.convert_transcodes_video ? 'transcode' : 'remux');
+  }
+
+  /* The sound in the language last chosen in the player, when the file's
+   * default is in another one and it has that one (ADR-0086). */
+  var AUDIO_LANG = 'cms.audioLang';
+  function preferredTrack(info) {
+    var want = null, tracks = info.audio || [];
+    try { want = window.localStorage.getItem(AUDIO_LANG); } catch (e) { /* none kept */ }
+    var def = tracks.filter(function (t) { return t.default; })[0] || tracks[0];
+    if (!want || !def || def.language === want) { return undefined; }
+    var t = tracks.filter(function (x) { return x.language === want; })[0];
+    return t ? t.index : undefined;
+  }
+
+  function langName(code) {
+    if (!code || code === 'und') { return 'Unknown language'; }
+    try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (e) { return code; }
+  }
 
   function start(video) {
     var played = video.play();
@@ -4154,6 +4176,7 @@
     conv = { info: info, start: Math.max(0, Math.floor(at || 0)),
       mode: o.mode || prev.mode, height: o.height || prev.height || 1080,
       chosen: o.chosen || prev.chosen || false,
+      audio: o.audio !== undefined ? o.audio : prev.audio,
       duration: (info.duration_ms || 0) / 1000, stalls: [] };
     playingInfo = info;
     lastSaved = -1;
@@ -4162,8 +4185,9 @@
     if (conv.start > 0) { q += '&start=' + conv.start; }
     if (conv.mode === 'copy') { q += '&hevc=1'; }
     if (conv.mode === 'transcode') { q += '&height=' + conv.height; }
+    if (conv.audio !== undefined) { q += '&audio_track=' + conv.audio; }
     var url = '/api/v1/files/' + watchState.fileId + q;
-    var type = convertedType(info, conv.mode, audio);
+    var type = convertedType(info, conv.mode, audio, conv.audio);
     if (canFeed(type)) {
       /* A copy starts at the keyframe before the asked-for second; the
        * server says where, and the clock and subtitles follow (ADR-0074). */
@@ -4206,14 +4230,16 @@
   /* The type of a converted stream, for Media Source: the picture as the plan
    * makes it, and the default sound, rebuilt or copied. Empty when it cannot
    * be said, and the address is used instead. */
-  function convertedType(info, mode, audio) {
+  function convertedType(info, mode, audio, track) {
     var v = (info.video || [])[0] || {};
     var vc = mode === 'transcode' ? 'avc1.640028' : ({
       hevc: v.bit_depth > 8 ? 'hvc1.2.4.L153.B0' : 'hvc1.1.6.L153.B0',
       h264: 'avc1.640028', av1: 'av01.0.08M.08', vp9: 'vp09.00.40.08'
     })[v.codec];
     var tracks = info.audio || [];
-    var a = tracks.filter(function (t) { return t.default; })[0] || tracks[0];
+    var a = tracks.filter(function (t) {
+      return track === undefined ? t.default : t.index === track;
+    })[0] || tracks[0];
     var ac = '';
     if (a) {
       ac = mode !== 'remux' || info.convert_reencodes_audio
@@ -4554,13 +4580,50 @@
     return '';
   }
 
+  /* The sounds in the file. Choosing one plays a conversion that carries it
+   * from here, and its language becomes the one every film starts in. */
+  function currentTrack() {
+    var tracks = (playingInfo || {}).audio || [];
+    if (conv && conv.audio !== undefined) { return conv.audio; }
+    var def = tracks.filter(function (t) { return t.default; })[0] || tracks[0];
+    return def ? def.index : undefined;
+  }
+
+  function trackLabel(t) {
+    return langName(t.language) + (t.title ? ' \u2014 ' + t.title : '');
+  }
+
+  function audioRows() {
+    var video = $('watch-video');
+    var info = playingInfo, now = currentTrack();
+    return (info.audio || []).map(function (t) {
+      return { label: trackLabel(t), value: trackSummary({ audio: [{ codec: t.codec, layout: t.layout, channels: t.channels }] }),
+        checked: t.index === now,
+        act: function () {
+          closeMenu();
+          try { if (t.language) { window.localStorage.setItem(AUDIO_LANG, t.language); } } catch (e) { /* not kept */ }
+          if (t.index === now) { return; }
+          playConverted(video, info, filmTime(video),
+            conv ? { audio: t.index } : { mode: convertMode(info), height: 1080, audio: t.index });
+        } };
+    });
+  }
+
   var ASPECTS = [['contain', 'Fit'], ['cover', 'Fill'], ['fill', 'Stretch']];
   function settingsMenu() {
     var video = $('watch-video');
     var fit = video.classList.contains('fit-cover') ? 'cover'
       : (video.classList.contains('fit-fill') ? 'fill' : 'contain');
     var fitName = ASPECTS.filter(function (a) { return a[0] === fit; })[0][1];
-    openMenu('settings', null, [
+    var rows = [];
+    var tracks = (playingInfo || {}).audio || [];
+    if (tracks.length > 1) {
+      var now = tracks.filter(function (t) { return t.index === currentTrack(); })[0];
+      rows.push({ label: 'Language', value: now ? langName(now.language) : '', act: function () {
+        openMenu('settings', 'Language', audioRows());
+      } });
+    }
+    openMenu('settings', null, rows.concat([
       { label: 'Aspect Ratio', value: fitName, act: function () {
         openMenu('settings', 'Aspect Ratio', ASPECTS.map(function (a) {
           return { label: a[1], checked: a[0] === fit,
@@ -4578,7 +4641,7 @@
         toggleStats();
         closeMenu();
       } }
-    ]);
+    ]));
   }
 
   // Stats for nerds -----------------------------------------------------------
@@ -4734,10 +4797,12 @@
       var session = sdk.fw.CastContext.getInstance().getCurrentSession();
       if (!session || !playingInfo) { return; }
       var start = Math.max(0, Math.floor(at));
-      var converted = !!info.can_convert;
+      var track = conv ? conv.audio : undefined;
+      var converted = !!info.can_convert || track !== undefined;
       /* The TV gets H.264 and AAC: the picture copied where it already is,
        * otherwise transcoded, as for a browser without HEVC. */
-      var path = converted ? res.body.convert + '?audio=aac' + (start ? '&start=' + start : '') : res.body.stream;
+      var path = converted ? res.body.convert + '?audio=aac' + (start ? '&start=' + start : '') +
+        (track !== undefined ? '&audio_track=' + track : '') : res.body.stream;
       var cc = window.chrome.cast.media;
       var media = new cc.MediaInfo(window.location.origin + path, 'video/mp4');
       media.streamType = cc.StreamType.BUFFERED;
@@ -4816,11 +4881,13 @@
 
   /* Whether this browser contradicts the server's refusal. Only the codec
    * blockers can be argued with — a 10-bit or HDR refusal is about what the
-   * browser can DISPLAY, and canPlayType does not answer that. */
+   * browser can DISPLAY, and canPlayType does not answer that. Nor is the
+   * sound's: only the picture is asked about, and Chrome plays a film whose
+   * AC3 or DTS it cannot decode in silence, so that one is converted
+   * (ADR-0086). */
   function askTheBrowser(info) {
     var codecBlockers = (info.blockers || []).filter(function (b) {
-      return b.code === 'video-codec' || b.code === 'container' ||
-        b.code === 'audio-codec';
+      return b.code === 'video-codec' || b.code === 'container';
     });
     if (codecBlockers.length !== (info.blockers || []).length) { return false; }
     if (!codecBlockers.length) { return false; }
@@ -5039,7 +5106,9 @@
       if ((tag === 'input' && !slider) || tag === 'select' || tag === 'textarea') { return; }
       var k = e.key;
       if (k === 'Escape') {
-        if (!$('pl-menu').hidden) { closeMenu(); } else if (!$('pl-info').hidden) { closeInfo(); } else { $('pl-back').click(); }
+        /* On a television Back from a control goes back to the picture,
+         * where left and right seek; from the picture it leaves. */
+        if (!$('pl-menu').hidden) { closeMenu(); } else if (!$('pl-info').hidden) { closeInfo(); } else if (tv && t !== player) { player.focus(); } else { $('pl-back').click(); }
       } else if (k === ' ' || k === 'k') {
         /* Space plays and pauses even after a click on a control; only in an
          * open menu does it choose. */
