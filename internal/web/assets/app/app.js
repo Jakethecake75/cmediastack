@@ -4166,6 +4166,7 @@
       });
     }
     start(video);
+    if ((info.audio || []).length && info.can_convert) { checkSound(video, info); }
   }
 
   /* Which audio codec to ask the conversion for.
@@ -4916,13 +4917,14 @@
 
   /* Whether this browser contradicts the server's refusal. Only the codec
    * blockers can be argued with — a 10-bit or HDR refusal is about what the
-   * browser can DISPLAY, and canPlayType does not answer that. Nor is the
-   * sound's: only the picture is asked about, and Chrome plays a film whose
-   * AC3 or DTS it cannot decode in silence, so that one is converted
-   * (ADR-0086). */
+   * browser can DISPLAY, and canPlayType does not answer that. The sound is
+   * asked of MediaSource, which says no where canPlayType says "maybe", and
+   * checkSound catches a browser that said yes and plays in silence
+   * (ADR-0088). */
   function askTheBrowser(info) {
     var codecBlockers = (info.blockers || []).filter(function (b) {
-      return b.code === 'video-codec' || b.code === 'container';
+      return b.code === 'video-codec' || b.code === 'container' ||
+        (b.code === 'audio-codec' && soundPlays(info));
     });
     if (codecBlockers.length !== (info.blockers || []).length) { return false; }
     if (!codecBlockers.length) { return false; }
@@ -4935,6 +4937,36 @@
       av1: 'av01.0.04M.08', vp8: 'vp8' }[v.codec];
     if (!codec) { return false; }
     return browserCan(mime + '; codecs="' + codec + '"');
+  }
+
+  /* The default sound's codec, asked of the browser (ADR-0088). Only the
+   * ones the server refuses are named; anything else is not argued for. */
+  function soundPlays(info) {
+    var tracks = info.audio || [];
+    var a = tracks.filter(function (t) { return t.default; })[0] || tracks[0];
+    var codec = a && { ac3: 'ac-3', eac3: 'ec-3', dts: 'dtsc', truehd: 'mlpa' }[a.codec];
+    return !!codec && canFeed('audio/mp4; codecs="' + codec + '"');
+  }
+
+  /* A direct play the browser decodes no sound from (ADR-0088). Three seconds
+   * of unmuted playing in, if nothing was decoded, the film is converted from
+   * where it is. A browser with neither counter is trusted. */
+  function checkSound(video, info) {
+    var from = null;
+    function tick() {
+      if (playingInfo !== info || conv) { video.removeEventListener('timeupdate', tick); return; }
+      if (video.paused || video.muted || video.volume === 0) { from = null; return; }
+      if (from === null) { from = video.currentTime; return; }
+      if (video.currentTime - from < 3) { return; }
+      video.removeEventListener('timeupdate', tick);
+      var silent = typeof video.webkitAudioDecodedByteCount === 'number'
+        ? video.webkitAudioDecodedByteCount === 0
+        : video.mozHasAudio === false;
+      if (!silent) { return; }
+      playConverted(video, info, filmTime(video), { mode: convertMode(info), height: 1080 });
+      caveat('Your browser played the picture but no sound, so the sound is being converted.');
+    }
+    video.addEventListener('timeupdate', tick);
   }
 
   /* Saving a position.

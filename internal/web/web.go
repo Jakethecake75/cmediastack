@@ -52,6 +52,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"sort"
 	"strings"
 )
 
@@ -83,6 +84,7 @@ var pageBundle = map[string]string{
 }
 
 func init() {
+	buildAssetIndex()
 	matches, err := fs.Glob(files, "templates/*.html")
 	if err != nil {
 		panic("web: globbing templates: " + err.Error())
@@ -101,6 +103,9 @@ func init() {
 		t, err := template.New(name).Funcs(template.FuncMap{
 			"bundle": func() string { return bundle },
 			"page":   func() string { return name },
+			// The assets' version, so a new build's scripts have new URLs
+			// and no cache in between can keep the old ones (ADR-0088).
+			"v": func() string { return assetVersion },
 		}).ParseFS(files, "templates/layout.html", m)
 		if err != nil {
 			panic("web: parsing " + m + ": " + err.Error())
@@ -110,7 +115,6 @@ func init() {
 		}
 		pages[name] = t
 	}
-	buildAssetIndex()
 }
 
 // PageData is everything a template can see.
@@ -179,6 +183,11 @@ type asset struct {
 // runs, so hashing them per request would be pure waste.
 var assetIndex = map[string]asset{}
 
+// assetVersion is a hash of every embedded asset. The layout puts it in each
+// asset URL: a proxy that caches scripts for hours despite no-cache (ADR-0088)
+// cannot serve an old one under a new build's URL.
+var assetVersion string
+
 func buildAssetIndex() {
 	err := fs.WalkDir(files, "assets", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -199,6 +208,21 @@ func buildAssetIndex() {
 	if err != nil {
 		panic("web: indexing assets: " + err.Error())
 	}
+	assetVersion = versionOf(assetIndex)
+}
+
+// versionOf hashes every asset's name and content hash, in name order.
+func versionOf(index map[string]asset) string {
+	names := make([]string, 0, len(index))
+	for p := range index {
+		names = append(names, p)
+	}
+	sort.Strings(names)
+	all := sha256.New()
+	for _, p := range names {
+		all.Write([]byte(p + index[p].etag))
+	}
+	return base64.RawURLEncoding.EncodeToString(all.Sum(nil)[:9])
 }
 
 // contentType is an explicit allowlist rather than mime.TypeByExtension.

@@ -531,3 +531,42 @@ func TestNoFunctionIsDeclaredTwice(t *testing.T) {
 		}
 	}
 }
+
+// A proxy in front of the server kept the old scripts for hours despite
+// no-cache (ADR-0088), so every page names its assets with their version, and
+// the version moves when any asset does.
+func TestAssetLinksChangeWithTheirContent(t *testing.T) {
+	if assetVersion == "" {
+		t.Fatal("no asset version")
+	}
+	for _, name := range PageNames() {
+		rec := httptest.NewRecorder()
+		if err := Render(rec, name, PageData{MinPasswordLength: 12}); err != nil {
+			t.Fatalf("render %s: %v", name, err)
+		}
+		bundle := pageBundle[name]
+		for _, link := range []string{
+			"/assets/" + bundle + "/" + bundle + ".css",
+			remoteScript,
+			"/assets/" + bundle + "/" + bundle + ".js",
+		} {
+			if !strings.Contains(rec.Body.String(), link+"?v="+assetVersion+`"`) {
+				t.Errorf("%s links %s without the asset version", name, link)
+			}
+		}
+	}
+
+	if versionOf(assetIndex) != assetVersion {
+		t.Error("the version is not a function of the assets")
+	}
+	changed := make(map[string]asset, len(assetIndex))
+	for p, a := range assetIndex {
+		changed[p] = a
+	}
+	a := changed["assets/app/app.js"]
+	a.etag = `"something else"`
+	changed["assets/app/app.js"] = a
+	if versionOf(changed) == assetVersion {
+		t.Error("changing app.js did not change the version")
+	}
+}
