@@ -213,6 +213,11 @@ var anonymousEndpoints = map[string]bool{
 	"/api/v1/auth/logout":             true,
 	"/api/v1/auth/mfa/enroll":         true,
 	"/api/v1/auth/mfa/enroll/confirm": true,
+	// Who's watching? (ADR-0087): three anonymous, and hold enrollment-class.
+	"/api/v1/auth/people": true,
+	"/api/v1/auth/switch": true,
+	"/api/v1/auth/forget": true,
+	"/api/v1/auth/hold":   true,
 }
 
 var apiPath = regexp.MustCompile(`/api/v[0-9]+/[A-Za-z0-9/_.-]*`)

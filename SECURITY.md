@@ -226,6 +226,11 @@ plan, not a control, and it is listed under "Not yet enforced" instead.
 | A superseded session secret is treated as theft and revokes the session | `api.TestSupersededSessionSecretIsTreatedAsReuse` |
 | The app's own requests rotate the secret; a film or picture request, which a browser cancels, never does | `api.TestTheAppsOwnRequestsStillRotate`, `api.TestAFilmOrPictureRequestNeverRotatesTheSession` (ADR-0080) — mutation-verified |
 | The session cookie lasts to the session's absolute end and no longer | `api.TestTheSessionCookieLastsAsLongAsTheSession` — mutation-verified |
+| **A shared device switches only to somebody signed in on it** — not another account, not one signed in elsewhere, not one named in a forged `cms_held` (ADR-0087) | `api.TestASwitchReachesOnlySomebodyHeldOnTheDevice` — mutation-verified |
+| A wrong PIN says how many tries are left; five in a row end the held session; a right one resets the count | `api.TestFiveWrongPINsRemoveAPersonFromTheDevice` — mutation-verified |
+| An administrator without a PIN is ended rather than held on a shared device, and refused if their PIN was cleared while held | `api.TestAnAdministratorWithoutAPINIsNotHeld` — mutation-verified |
+| Suspension ends held sessions too | `api.TestSuspendingAnAccountEndsItsHeldSessions` |
+| A PIN needs the account's password, is 4 to 8 digits, is kept as an argon2id hash and never sent back | `api.TestSettingAPINNeedsThePassword` — mutation-verified |
 | A Manager cannot approve into Admin **through the HTTP stack**, not merely in the engine | `api.TestManagerCannotApproveIntoAdminOverHTTP` |
 | A privileged field smuggled into a signup body is rejected, not ignored | `api.TestSmuggledPrivilegedFieldsAreRejected` |
 | Logout revokes the session; an idle session expires | `api.TestLogoutRevokesTheSession`, `api.TestSessionExpiresOnIdleTimeout` |

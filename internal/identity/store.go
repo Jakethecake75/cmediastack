@@ -44,6 +44,9 @@ type User struct {
 	AllLibraries bool
 	CreatedAt    time.Time
 	LastLoginAt  *time.Time
+	// PINHash guards choosing this person on a shared device; empty is no
+	// PIN (ADR-0087).
+	PINHash string
 }
 
 // Enrolled reports whether the user has an authenticator configured.
@@ -212,7 +215,8 @@ func (s *Store) rolePermissions(ctx context.Context, roleID int64) (authz.Permis
 const userSelect = `
 SELECT u.id, u.username, u.email, u.password_hash, u.state, u.role_id,
        r.name, r.rank, u.totp_secret_enc, u.totp_enrolled_at, u.totp_last_counter,
-       u.rating_ceiling, u.all_libraries, u.created_at, u.last_login_at
+       u.rating_ceiling, u.all_libraries, u.created_at, u.last_login_at,
+       COALESCE(u.pin_hash, '')
 FROM app_user u JOIN role r ON r.id = u.role_id `
 
 func (s *Store) scanUser(row interface{ Scan(...any) error }) (*User, error) {
@@ -222,7 +226,7 @@ func (s *Store) scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var all int
 	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.State, &u.RoleID,
 		&u.RoleName, &u.RoleRank, &u.TOTPSecretEnc, &enrolled, &u.TOTPLastCounter,
-		&u.RatingCeiling, &all, &createdAt, &lastLogin)
+		&u.RatingCeiling, &all, &createdAt, &lastLogin, &u.PINHash)
 	u.AllLibraries = all == 1
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

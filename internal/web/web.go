@@ -78,6 +78,7 @@ var pageBundle = map[string]string{
 	"reset":  BundleAuth,
 	"setup":  BundleAuth,
 	"enroll": BundleAuth,
+	"people": BundleAuth,
 	"app":    BundleApp,
 }
 

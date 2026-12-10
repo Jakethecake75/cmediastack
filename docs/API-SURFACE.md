@@ -4,10 +4,10 @@
 Run `go generate ./internal/docs/` after changing routes;
 `docs.TestTheGeneratedDocumentsAreCurrent` fails while this file is stale.
 
-160 routes. **17 are reachable without a session**; every one of those also appears in `api.AnonymousAllowlist`, and `Router.register` panics at startup if the two ever disagree.
+166 routes. **21 are reachable without a session**; every one of those also appears in `api.AnonymousAllowlist`, and `Router.register` panics at startup if the two ever disagree.
 
 - **51 hidden** — 404 rather than 403 when unauthorized, so the route's existence is not disclosed (requirements §7.3).
-- **19 session-only** — an API token may not use them whatever its scope. Credential management lives here.
+- **21 session-only** — an API token may not use them whatever its scope. Credential management lives here.
 - **1 browser-facing** — may redirect a denied navigation instead of answering with JSON (ADR-0012).
 - **0 not implemented** — the access class is enforced, the handler answers `501`.
 
@@ -101,7 +101,10 @@ Run `go generate ./internal/docs/` after changing routes;
 | Method | Path | Requires | Notes |
 |---|---|---|---|
 | GET | `/api/v1/auth/mfa/enroll` | enrollment | session only |
+| GET | `/api/v1/auth/people` | anonymous |  |
 | GET | `/api/v1/auth/signup/challenge` | anonymous |  |
+| POST | `/api/v1/auth/forget` | anonymous |  |
+| POST | `/api/v1/auth/hold` | enrollment | session only |
 | POST | `/api/v1/auth/login` | anonymous |  |
 | POST | `/api/v1/auth/login/mfa` | anonymous |  |
 | POST | `/api/v1/auth/logout` | enrollment | session only |
@@ -110,6 +113,7 @@ Run `go generate ./internal/docs/` after changing routes;
 | POST | `/api/v1/auth/reset/complete` | anonymous |  |
 | POST | `/api/v1/auth/reset/initiate` | anonymous |  |
 | POST | `/api/v1/auth/signup` | anonymous |  |
+| POST | `/api/v1/auth/switch` | anonymous |  |
 | POST | `/api/v1/setup` | anonymous |  |
 
 ## Books
@@ -203,6 +207,7 @@ Run `go generate ./internal/docs/` after changing routes;
 | POST | `/api/v1/me/mfa/recovery-codes` | authenticated | session only |
 | POST | `/api/v1/me/password` | authenticated | session only |
 | POST | `/api/v1/me/tokens` | authenticated | session only |
+| PUT | `/api/v1/me/pin` | authenticated | session only |
 
 ## Media
 
@@ -249,6 +254,7 @@ Run `go generate ./internal/docs/` after changing routes;
 | GET | `/health/detail` | `admin.system` | hidden |
 | GET | `/healthz` | anonymous |  |
 | GET | `/login` | anonymous |  |
+| GET | `/people` | anonymous |  |
 | GET | `/reset` | anonymous |  |
 | GET | `/setup` | anonymous |  |
 | GET | `/signup` | anonymous |  |

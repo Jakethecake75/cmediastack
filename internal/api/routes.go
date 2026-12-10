@@ -37,6 +37,12 @@ func RegisterRoutes(rt *Router, h *Handlers) {
 	rt.Anonymous(http.MethodPost, "/api/v1/auth/reset/complete", h.or(h.ResetComplete))
 	rt.Anonymous(http.MethodGet, "/assets/auth/", web.Assets(web.BundleAuth, "/assets/auth/"))
 	rt.Anonymous(http.MethodGet, "/healthz", healthz)
+	// Who's watching? (ADR-0087): the people signed in on this device, read
+	// from its own cookies and nothing else.
+	rt.Anonymous(http.MethodGet, "/people", h.page("people"))
+	rt.Anonymous(http.MethodGet, "/api/v1/auth/people", h.or(h.People))
+	rt.Anonymous(http.MethodPost, "/api/v1/auth/switch", h.or(h.Switch))
+	rt.Anonymous(http.MethodPost, "/api/v1/auth/forget", h.or(h.Forget))
 
 	// --- MFA enrollment. Reachable by an approved account that has not yet
 	// --- enrolled an authenticator, and by nothing else. The page is in the
@@ -49,6 +55,7 @@ func RegisterRoutes(rt *Router, h *Handlers) {
 	rt.Enrollment(http.MethodPost, "/api/v1/auth/mfa/enroll", h.or(h.EnrollBegin))
 	rt.Enrollment(http.MethodPost, "/api/v1/auth/mfa/enroll/confirm", h.or(h.EnrollConfirm))
 	rt.Enrollment(http.MethodPost, "/api/v1/auth/logout", h.or(h.Logout))
+	rt.Enrollment(http.MethodPost, "/api/v1/auth/hold", h.or(h.Hold))
 
 	// --- Application shell. Deliberately NOT anonymous: an unauthenticated
 	// --- caller must not be able to enumerate the API client from the bundle.
@@ -78,6 +85,7 @@ func RegisterRoutes(rt *Router, h *Handlers) {
 	rt.SessionRoute(http.MethodGet, "/api/v1/me/sessions", h.or(h.MySessions))
 	rt.SessionRoute(http.MethodDelete, "/api/v1/me/sessions/{id}", h.or(h.RevokeMySession))
 	rt.SessionRoute(http.MethodPost, "/api/v1/me/password", h.or(h.ChangePassword))
+	rt.SessionRoute(http.MethodPut, "/api/v1/me/pin", h.or(h.SetPIN))
 	rt.SessionRoute(http.MethodGet, "/api/v1/me/tokens", h.or(h.ListAPITokens))
 	rt.SessionRoute(http.MethodPost, "/api/v1/me/tokens", h.or(h.IssueAPIToken))
 	rt.SessionRoute(http.MethodDelete, "/api/v1/me/tokens/{id}", h.or(h.RevokeAPIToken))

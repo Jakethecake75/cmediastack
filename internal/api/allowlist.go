@@ -27,6 +27,14 @@ var AnonymousAllowlist = map[string]struct{}{
 	"GET /assets/auth/":                 {},
 	"GET /healthz":                      {},
 
+	// Who's watching? (ADR-0087). The page, and the three routes that read
+	// the people a device holds from its own cms_held cookie: a device holding
+	// nobody learns nothing, and only somebody signed in on it can be chosen.
+	"GET /people":              {},
+	"GET /api/v1/auth/people":  {},
+	"POST /api/v1/auth/switch": {},
+	"POST /api/v1/auth/forget": {},
+
 	// First run only. Both handlers check the account count on every request
 	// and return 404 once any account exists, so the wizard closes itself the
 	// instant the first administrator is created. There is no default account

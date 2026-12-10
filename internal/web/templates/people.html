@@ -1,0 +1,25 @@
+{{define "title"}}Who's watching? · CMediaStack{{end}}
+{{define "content"}}
+<main class="shell">
+  <div class="card people-card">
+    <h1 class="brand">CMediaStack</h1>
+    <h2>Who's watching?</h2>
+    <div id="people" class="people" role="list"></div>
+
+    <form id="pin-step" class="step" hidden autocomplete="off">
+      <p class="hint" id="pin-who"></p>
+      <label for="pin">PIN</label>
+      <input id="pin" name="pin" type="password" inputmode="numeric"
+             autocomplete="off" pattern="[0-9]*" maxlength="8" required>
+      <button type="submit" class="primary">Continue</button>
+      <button type="button" id="pin-cancel" class="link">Choose someone else</button>
+    </form>
+
+    <p id="error" class="error" hidden role="alert"></p>
+
+    <nav class="footer-links">
+      <a href="/login" id="add-person">Add person</a>
+    </nav>
+  </div>
+</main>
+{{end}}

@@ -658,7 +658,15 @@ func (h *Handlers) Me(w http.ResponseWriter, r *http.Request) {
 		"library_ids":    p.LibraryIDs,
 		"all_libraries":  p.UnrestrictedLibraries,
 		"rating_ceiling": p.RatingCeiling,
+		// Whether choosing this person on a shared device asks for a PIN
+		// (ADR-0087).
+		"pin": h.hasPIN(r, p.UserID),
 	})
+}
+
+func (h *Handlers) hasPIN(r *http.Request, userID int64) bool {
+	u, err := h.svc.Store().UserByID(r.Context(), userID)
+	return err == nil && u.PINHash != ""
 }
 
 func permissionStrings(in []authz.Permission) []string {

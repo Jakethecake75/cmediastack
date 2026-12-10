@@ -128,6 +128,15 @@
   function loginPage() {
     var creds = $('credentials'), mfa = $('second-factor'), err = $('error');
 
+    /* A device that holds people (ADR-0087) asks who is watching first,
+     * unless somebody asked from there to add a person. */
+    api('GET', '/api/v1/auth/people').then(function (res) {
+      var people = (res.body && res.body.people) || [];
+      if (!people.length) { return; }
+      if (!/[?&]add\b/.test(window.location.search)) { window.location.replace('/people'); return; }
+      $('to-people').hidden = false;
+    }, function () { /* signing in still works */ });
+
     submit(creds, function () {
       hide(err);
       return api('POST', '/api/v1/auth/login', {
@@ -407,7 +416,109 @@
     });
   }
 
+  /* Who's watching? (ADR-0087): the people signed in on this device. The
+   * page is told what to show by the server and decides nothing itself:
+   * a switch to anybody not held here is refused there. */
+  function peoplePage() {
+    var list = $('people'), err = $('error'), pinStep = $('pin-step');
+    var chosen = null, hasCurrent = false;
+
+    function done() {
+      try { window.sessionStorage.setItem('cms.chosen', '1'); } catch (e) { /* asked again next time */ }
+      window.location.assign('/');
+    }
+
+    function choose(p) {
+      hide(err);
+      if (p.current) { done(); return; }
+      if (p.pin) {
+        chosen = p;
+        list.hidden = true;
+        pinStep.hidden = false;
+        $('pin-who').textContent = 'The PIN for ' + p.username + '.';
+        $('pin').value = '';
+        $('pin').focus();
+        return;
+      }
+      switchTo(p, '');
+    }
+
+    function switchTo(p, pin) {
+      return api('POST', '/api/v1/auth/switch', { user_id: p.user_id, pin: pin }).then(function (res) {
+        if (res.status === 200) { done(); return; }
+        show(err, failure(res, 'could not switch'));
+        if (res.status === 403 && pinStep && !pinStep.hidden) { $('pin').value = ''; $('pin').focus(); return; }
+        back();
+      }, function () { show(err, 'could not reach the server'); });
+    }
+
+    function back() {
+      chosen = null;
+      pinStep.hidden = true;
+      list.hidden = false;
+      load();
+    }
+
+    function card(p) {
+      var row = document.createElement('div');
+      row.className = 'person' + (p.current ? ' current' : '');
+      row.setAttribute('role', 'listitem');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'person-pick';
+      var initial = document.createElement('span');
+      initial.className = 'person-initial';
+      initial.textContent = (p.username || '?').charAt(0).toUpperCase();
+      initial.setAttribute('aria-hidden', 'true');
+      var name = document.createElement('span');
+      name.className = 'person-name';
+      name.textContent = p.username + (p.current ? ' (now)' : '');
+      b.appendChild(initial);
+      b.appendChild(name);
+      b.addEventListener('click', function () { choose(p); });
+      row.appendChild(b);
+      if (!p.current) {
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'link person-remove';
+        rm.textContent = 'Remove from this device';
+        rm.addEventListener('click', function () {
+          api('POST', '/api/v1/auth/forget', { user_id: p.user_id }).then(load);
+        });
+        row.appendChild(rm);
+      }
+      return row;
+    }
+
+    function load() {
+      return api('GET', '/api/v1/auth/people').then(function (res) {
+        var people = (res.body && res.body.people) || [];
+        if (!people.length) { window.location.replace('/login'); return; }
+        hasCurrent = people.some(function (p) { return p.current; });
+        while (list.firstChild) { list.removeChild(list.firstChild); }
+        people.forEach(function (p) { list.appendChild(card(p)); });
+        var first = list.querySelector('.person-pick');
+        if (first) { first.focus(); }
+      }, function () { show(err, 'could not reach the server'); });
+    }
+
+    submit(pinStep, function () { return switchTo(chosen, $('pin').value); });
+    $('pin-cancel').addEventListener('click', back);
+
+    /* Adding a person keeps the one signed in, held, so the sign-in page
+     * starts with nobody (ADR-0087 rule 4 may end it instead). */
+    $('add-person').addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var go = function () { window.location.assign('/login?add'); };
+      if (!hasCurrent) { go(); return; }
+      api('POST', '/api/v1/auth/hold').then(go, go);
+    });
+
+    load();
+  }
+
   var routes = {
+    people: peoplePage,
     login: loginPage,
     signup: signupPage,
     reset: resetPage,

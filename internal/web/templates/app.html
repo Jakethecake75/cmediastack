@@ -7,6 +7,7 @@
     <span class="spacer"></span>
     <span id="whoami" class="whoami"></span>
     <button type="button" id="theme" class="ghost">Light mode</button>
+    <button type="button" id="switch-person" class="ghost">Switch person</button>
     <button type="button" id="logout" class="ghost">Sign out</button>
   </header>
   <nav id="subnav" class="subnav" aria-label="Section"></nav>
@@ -564,6 +565,19 @@
 
         <p class="hint">Your username cannot change: it is how the audit log names you.</p>
         <button type="submit" class="primary">Change email</button>
+      </form>
+
+      <form id="pin-form" class="inline-form" autocomplete="off">
+        <h3>PIN</h3>
+        <p class="hint" id="pin-status"></p>
+        <label for="new-pin">PIN, 4 to 8 digits</label>
+        <input id="new-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off">
+
+        <label for="pin-password">Current password</label>
+        <input id="pin-password" type="password" autocomplete="current-password" required>
+
+        <button type="submit" class="primary">Set PIN</button>
+        <button type="button" id="pin-clear" class="ghost">Clear PIN</button>
       </form>
 
       <form id="recovery-form" class="inline-form" autocomplete="off">

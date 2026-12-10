@@ -53,7 +53,7 @@ Phase 6 stops at 6n (2026-10-03): the owner deferred audiobooks and anime's
 absolute numbering, to be added if they are needed.
 Phase 7 is the Proxmox deployment: 7a sets a SOCKS5 proxy from the web and adds
 Getting started, with the install scripts and v0.1.0; 7b (v0.1.1) fixes what the
-first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, 7r (v0.6.4, v0.6.5) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them, and moves `pion/dtls` past two more advisories, and 7s (v0.6.6) lets the television's remote reach the player's buttons, converts a film whose sound a browser would play in silence, and lets the player choose the sound's language.
+first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, 7r (v0.6.4, v0.6.5) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them, and moves `pion/dtls` past two more advisories, 7s (v0.6.6) lets the television's remote reach the player's buttons, converts a film whose sound a browser would play in silence, and lets the player choose the sound's language, and 7t (v0.7.0) keeps several people signed in on one device, chosen from *Who's watching?*, behind a PIN each may set.
 **Scope change, 2026-09-26:** the operator is starting a new library rather than
 migrating one. Migrating from Sonarr is dropped; the Radarr importer (4g) stays,
 and does nothing unless a Radarr database is placed in its directory
@@ -66,9 +66,9 @@ and does nothing unless a Radarr database is placed in its directory
 | | |
 |---|---|
 | Go packages | 38 |
-| Tests | 1535, all passing, `go vet` and `-race` clean. Five fuzz targets |
+| Tests | 1540, all passing, `go vet` and `-race` clean. Five fuzz targets |
 | Static analysis | **0 findings** from golangci-lint v2.14.0 and from gosec v2.29.0 run as the SAST job runs it, both pinned in CI (twenty-seven `#nosec`, each with its reason on the line — SECURITY.md). `govulncheck`: nothing reached in a module (run again at 7n, after five advisories published since v0.5.1 were cleared by moving to `anacrolix/torrent` v1.63.0, `golang.org/x/net` v0.63.0, OpenTelemetry v1.47.0 and `gorilla/websocket`'s untagged fix; the standard library's are fixed by the Go patch release CI installs). One advisory against a required module, GO-2026-5932 for `golang.org/x/crypto/openpgp`, is in a package nothing here imports; there is no fixed version. gitleaks: nothing, with seven fake test credentials allowlisted by value |
-| Routes registered | 160 (17 anonymous, 51 admin-hidden, 19 session-only). **0 of 160 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
+| Routes registered | 166 (21 anonymous, 51 admin-hidden, 21 session-only). **0 of 166 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
 | **Can the downloader leak?** | **It refuses to start unless it can prove it cannot.** Verified against the binary: exits non-zero on the wrong interface |
 | **Can you log in?** | **Yes, in a browser.** First run → wizard → login → authenticator enrollment → working session |
 | **Is there a UI?** | **Yes.** No build step, no third-party frontend code |
@@ -5865,6 +5865,33 @@ film with several languages could not be switched from its default.
 | `audio_track` is read, and a negative or non-numeric one refused | `api.TestConvertOptionsAreParsedOrRefused` — mutation-verified |
 | An AC3 default is converted with sound decoded; Language lists both, switches, is remembered and used next time; the remote reaches Subtitles, Playback speed and Settings and opens them, and Back steps out one level at a time | Google Chrome against a live instance, with a desktop and a television user agent (ADR-0086). The remote before the change reached nothing from the picture. Not in the tree's Go tests (ADR-0011: no JavaScript test runner) |
 
+
+### Increment 7t (v0.7.0) — who's watching: several people on one device ✅
+
+[ADR-0087](docs/adr/0087-who-is-watching.md). Asked for on 2026-12-09: a
+television is shared, and each person should be themselves on it without
+typing a password and a code with a remote every time; in a browser too.
+Signing in from a phone was asked for at the same time and is the next
+increment.
+
+| What | How |
+|---|---|
+| **Held sessions** | Each person signed in on a device keeps a full session of their own. The one in use is `cms_session`; the rest are held in `cms_held` (HttpOnly, SameSite=Strict, `Path=/api/v1/auth`, at most 8). A held session is read without rotating or sliding (`identity.Store.PeekSession`), is listed on its owner's Sessions screen, and dies with a suspension |
+| **Who's watching?** | `/people`: a card a person, moved between with the remote. A television opens it once a launch when more than one person is held; the app's *Switch person* opens it; the sign-in page sends a device that holds people there first. *Add person* holds the one in use and opens sign-in; *Remove from this device* ends that held session |
+| **A PIN** | Set in Security with the password: 4 to 8 digits, argon2id (migration 0042). Five wrong in a row end the held session they were tried against; a right one resets the count. An administrator without a PIN is ended rather than held |
+| **Routes** | `GET /people`, `GET /api/v1/auth/people`, `POST /api/v1/auth/switch`, `POST /api/v1/auth/hold`, `POST /api/v1/auth/forget`, `PUT /api/v1/me/pin`; `GET /api/v1/me` says `pin` |
+
+#### Verified
+
+| Claim | How it is established |
+|---|---|
+| A switch reaches only somebody held on the device; a forged held value is nothing | `api.TestASwitchReachesOnlySomebodyHeldOnTheDevice` — mutation-verified |
+| Five wrong PINs end the held session and drop it; a right one resets the count | `api.TestFiveWrongPINsRemoveAPersonFromTheDevice` — mutation-verified |
+| An administrator without a PIN is ended, not held, on a switch away and on *Add person*; one whose PIN was cleared is refused | `api.TestAnAdministratorWithoutAPINIsNotHeld` — mutation-verified |
+| A suspension ends held sessions | `api.TestSuspendingAnAccountEndsItsHeldSessions` — mutation-verified with both of its guards removed (either alone still holds) |
+| A PIN needs the password, is 4–8 digits, and is stored hashed | `api.TestSettingAPINNeedsThePassword` — mutation-verified |
+| On a television: the screen at launch, the remote between people, a wrong PIN with the tries left, the right one, a person without a PIN at once, signing out leaving the other, removing the last | Google Chrome with a television's user agent against a live instance, nineteen checks (ADR-0087). Not in the tree's Go tests (ADR-0011: no JavaScript test runner) |
+
 ---
 
 ## Decisions locked
@@ -5948,6 +5975,7 @@ film with several languages could not be switched from its default.
 | 75 | An approved request adds its title and starts the search; a request may name seasons or episodes; a User may ask for a removal, approved only by somebody who may delete; Downloads stable; Clear; a theme switch | [0075](docs/adr/0075-requests-add-themselves-seasons-removals.md) |
 | 76 | Across filesystems an imported file is copied and the download's file becomes a link to it; a finished download never fetches again | [0076](docs/adr/0076-one-copy-seeded-from-the-library.md) |
 | 77 | Casting with Google's Cast sender: the Chromecast fetches the film by a link signed for one file and account | [0077](docs/adr/0077-casting-to-a-chromecast.md) |
+| 87 | A device holds the sessions of the people signed in on it in an HttpOnly cookie scoped to `/api/v1/auth`; a switch reaches only somebody held there; a PIN of 4–8 digits each person may set, five wrong ones ending that held session; an administrator without a PIN is never held | [0087](docs/adr/0087-who-is-watching.md) |
 | 86 | The remote measures a move out of what holds its target from its middle; Back from a player button returns to the picture; the sound is never argued for with the browser; a conversion carries a chosen `audio_track`, refused unless the file has it; Settings → Language, remembered in the browser | [0086](docs/adr/0086-the-remote-reaches-the-buttons-and-the-sound-is-chosen.md) |
 | 85 | Automatic acquisition grabs a magnet pack added unstarted, checked once its peers send the file list and removed if short or silent after two minutes; and a pack of several seasons when every season in it is settled and wholly wanted, the widest first | [0085](docs/adr/0085-packs-a-machine-can-check.md) |
 | 84 | The quality is chosen when a film or series is requested or added, starting on the default, and stored before its search starts; each built-in profile but *Any* allows only the resolution it names | [0084](docs/adr/0084-choosing-the-quality.md) |

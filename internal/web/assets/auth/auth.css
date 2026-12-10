@@ -352,3 +352,60 @@ footer.source {
 /* The app's status boxes: same padding and corners; a warning has the bar. */
 .error, .ok, .warn { padding: 10px 14px; border-radius: var(--radius); }
 .warn { border-left-width: 3px; }
+
+/* Who's watching? (ADR-0087): one card a person, large enough to choose
+ * with a remote from across a room. */
+.card.people-card { max-width: 720px; }
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 180px));
+  justify-content: center;
+  gap: 16px;
+  margin: 8px 0 16px;
+}
+.person { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.person-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 8px;
+  background: var(--surface-2);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.person-pick:hover { border-color: var(--line); }
+.person-pick:focus-visible { border-color: var(--accent); outline-offset: 2px; }
+.person-initial {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  color: var(--accent-ink);
+  font-size: 32px;
+  font-weight: 700;
+}
+.person.current .person-initial { box-shadow: 0 0 0 3px var(--ok); }
+.person-name { font-size: 16px; word-break: break-word; text-align: center; }
+.person-remove { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.people-card h2 { text-align: center; }
+.people-card .footer-links { justify-content: center; }
+
+/* A television is read from across a room. */
+.tv .card.people-card { max-width: 1240px; padding: 48px 40px; }
+.tv .people-card h2 { font-size: 40px; margin-bottom: 32px; }
+.tv .people { grid-template-columns: repeat(auto-fit, minmax(200px, 240px)); gap: 32px; }
+.tv .person-pick { padding: 24px 12px; border-width: 4px; }
+.tv .person-pick:focus-visible { transform: scale(1.06); }
+.tv .person-initial { width: 128px; height: 128px; font-size: 56px; }
+.tv .person-name { font-size: 26px; }
+.tv .person-remove { font-size: 18px; }
+.tv .people-card .footer-links a { font-size: 22px; }
+.tv #pin-step { max-width: 420px; margin: 0 auto; }
+.tv #pin-step input, .tv #pin-step .hint { font-size: 26px; }

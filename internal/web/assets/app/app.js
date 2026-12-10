@@ -1511,7 +1511,42 @@
     });
   };
 
+  /* A PIN guards choosing this person on a shared device; an administrator
+   * without one is never kept there (ADR-0087). */
+  function pinStatus() {
+    $('pin-status').textContent = me.pin
+      ? 'You have a PIN: choosing you on a shared device asks for it.'
+      : (me.permissions.indexOf('admin.system') >= 0
+        ? 'You have no PIN, so a shared device signs you out rather than keep you on its Who\u2019s watching? list.'
+        : 'You have no PIN: anyone at a device you are signed in on can choose you from its Who\u2019s watching? list.');
+    $('pin-clear').hidden = !me.pin;
+  }
+
+  function savePin(pin) {
+    return api('PUT', '/api/v1/me/pin', { password: $('pin-password').value, pin: pin }).then(function (res) {
+      $('pin-password').value = '';
+      $('new-pin').value = '';
+      if (res.status !== 200) { fail(res, 'could not change the PIN'); return; }
+      me.pin = pin !== '';
+      pinStatus();
+      ok(me.pin ? 'Your PIN is set.' : 'Your PIN is cleared.');
+    });
+  }
+
   function wireSecurity() {
+    pinStatus();
+    submit($('pin-form'), function () {
+      if (!/^[0-9]{4,8}$/.test($('new-pin').value)) {
+        refuse('A PIN is 4 to 8 digits.');
+        return Promise.resolve();
+      }
+      return savePin($('new-pin').value);
+    });
+    $('pin-clear').addEventListener('click', function () {
+      if (!$('pin-password').value) { $('pin-password').focus(); return; }
+      savePin('');
+    });
+
     submit($('password-form'), function () {
       return api('POST', '/api/v1/me/password', {
         current_password: $('current-password').value,
@@ -6535,6 +6570,16 @@
       me.permissions = me.permissions || [];
 
       $('whoami').textContent = me.username + ' · ' + me.role;
+      $('switch-person').addEventListener('click', function () { window.location.assign('/people'); });
+      /* A television asks who is watching once each time the app starts,
+       * when more than one person is signed in on it (ADR-0087). */
+      var asked = true;
+      try { asked = !!window.sessionStorage.getItem('cms.chosen'); window.sessionStorage.setItem('cms.chosen', '1'); } catch (e) { /* not asked */ }
+      if (!asked && document.documentElement.classList.contains('tv')) {
+        api('GET', '/api/v1/auth/people').then(function (r) {
+          if (r.status === 200 && r.body && (r.body.people || []).length > 1) { window.location.assign('/people'); }
+        });
+      }
       $('logout').addEventListener('click', function () {
         api('POST', '/api/v1/auth/logout').then(function () {
           window.location.assign('/login');

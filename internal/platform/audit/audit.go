@@ -35,6 +35,11 @@ const (
 	ActionLogout           Action = "auth.logout"
 	ActionSessionRevoked   Action = "auth.session.revoked"
 	ActionPasswordChanged  Action = "auth.password.changed"
+	// Who's watching? (ADR-0087): a person chosen on a shared device, a PIN
+	// set or cleared, and five wrong PINs ending a held session.
+	ActionPersonSwitched Action = "auth.person.switched"
+	ActionPINChanged     Action = "auth.pin.changed"
+	ActionPINLocked      Action = "auth.pin.locked"
 
 	ActionPasswordResetRequested   Action = "auth.password_reset.requested"
 	ActionPasswordResetMinted      Action = "auth.password_reset.minted"
