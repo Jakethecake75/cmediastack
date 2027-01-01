@@ -45,10 +45,10 @@
 FROM mwader/static-ffmpeg:7.1@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d92153ad904e7d715c725724fca4 AS ffmpeg
 
 # --- build -------------------------------------------------------------------
-# Go 1.26.11. The digest pins the Go release the binary is built with, so the
+# Go 1.26.12. The digest pins the Go release the binary is built with, so the
 # standard library's fixes arrive only when it is moved: when Trivy fails on
 # the binary's stdlib, this is the line.
-FROM golang:1.26-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
+FROM golang:1.26-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS build
 
 WORKDIR /src
 
