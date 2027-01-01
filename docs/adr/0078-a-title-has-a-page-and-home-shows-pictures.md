@@ -4,6 +4,9 @@
 **Date:** 2026-10-12
 **Related:** [ADR-0018](0018-metadata-and-artwork.md), [ADR-0022](0022-episode-tracking.md), [ADR-0038](0038-the-library-routes-left-unbuilt.md), [ADR-0069](0069-home-request-settings.md), [ADR-0075](0075-requests-add-themselves-seasons-removals.md)
 
+*Amended by [ADR-0089](0089-one-place-a-title-and-the-next-episode.md)
+(2027-01-01): *Continue Watching* now has one entry a title, and the next episode in place of a finished one.*
+
 ## The problems
 
 The operator asked for these, after v0.5.0, with three screens of Emby beside

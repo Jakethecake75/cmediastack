@@ -462,15 +462,23 @@ func (s *Service) SavePosition(ctx context.Context, fileID int64,
 	return s.positions.Save(ctx, fileID, position, duration)
 }
 
-// ForgetPosition removes the caller's place in a file.
-// InProgress is the caller's unfinished places, newest first (ADR-0069).
-func (s *Service) InProgress(ctx context.Context, limit int) ([]InProgressItem, error) {
+// InProgress is what the caller is part-way through, newest first (ADR-0089).
+func (s *Service) InProgress(ctx context.Context, itemID int64, limit int) ([]InProgressItem, error) {
 	if s.positions == nil {
 		return nil, nil
 	}
-	return s.positions.InProgress(ctx, limit)
+	return s.positions.InProgress(ctx, itemID, limit)
 }
 
+// Next is the episode after the one in a file, when it is on disk (ADR-0089).
+func (s *Service) Next(ctx context.Context, fileID int64) (NextEpisode, bool, error) {
+	if s.positions == nil {
+		return NextEpisode{}, false, nil
+	}
+	return s.positions.Next(ctx, fileID)
+}
+
+// ForgetPosition removes the caller's place in a file.
 func (s *Service) ForgetPosition(ctx context.Context, fileID int64) error {
 	if s.positions == nil {
 		return nil

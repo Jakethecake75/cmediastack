@@ -4,6 +4,9 @@
 **Date:** 2026-10-04
 **Related:** [ADR-0011](0011-server-rendered-shells-no-build-step.md), [ADR-0037](0037-libraries-and-rating-ceilings.md), [ADR-0043](0043-discover.md)
 
+*Amended by [ADR-0089](0089-one-place-a-title-and-the-next-episode.md)
+(2027-01-01): Continue watching now has one entry a title, and the next episode in place of a finished one.*
+
 ## The problem
 
 The app had grown to twenty-nine tabs in one bar, in the order they were

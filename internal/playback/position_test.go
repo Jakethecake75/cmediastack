@@ -3,6 +3,8 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,10 +35,15 @@ func TestFinishedMeansNearEnoughTheEndAtEveryLength(t *testing.T) {
 		{"drama, 2 minutes left", mins(43), mins(45), true, ""},
 		{"drama, 5 minutes left", mins(40), mins(45), false, ""},
 
+		// Two hours: 5% is six minutes, under the cap.
+		{"film, 5 minutes left", mins(115), mins(120), true, "the credits are rolling"},
+		{"film, 7 minutes left", mins(113), mins(120), false, ""},
+
 		// A three-hour film: the cap binds, not the percentage.
+		{"epic, 7½ minutes left", mins(172.5), mins(180), true, ""},
 		{"epic, 2 minutes left", mins(178), mins(180), true, ""},
-		{"epic, 9 minutes left", mins(171), mins(180), false,
-			"9 minutes is 5% of three hours; without the cap this would be " +
+		{"epic, 8½ minutes left", mins(171.5), mins(180), false,
+			"5% of three hours is nine minutes; without the cap this would be " +
 				"called watched with a reel to go"},
 		{"epic, 15 minutes left", mins(165), mins(180), false, ""},
 
@@ -48,7 +55,7 @@ func TestFinishedMeansNearEnoughTheEndAtEveryLength(t *testing.T) {
 			"guessing finished with no duration would silently lose a place"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := IsFinished(tc.position, tc.duration); got != tc.want {
+			if got := IsFinished(tc.position, tc.duration, 0); got != tc.want {
 				t.Errorf("IsFinished(%s of %s) = %v, want %v%s",
 					tc.position, tc.duration, got, tc.want,
 					map[bool]string{true: " — " + tc.why, false: ""}[tc.why != ""])
@@ -360,17 +367,17 @@ func TestContinueWatchingIsMyUnfinishedPlacesNewestFirst(t *testing.T) {
 	if _, err := at(0).Save(me, r.fileID, mins(30), mins(90)); err != nil { // Arrival, half-way
 		t.Fatal(err)
 	}
-	if _, err := at(time.Hour).Save(me, 2, mins(10), mins(50)); err != nil { // S01E02, newer
+	if _, err := at(2*time.Hour).Save(me, 2, mins(10), mins(50)); err != nil { // S01E02, newest
 		t.Fatal(err)
 	}
-	if _, err := at(2*time.Hour).Save(me, 3, mins(49), mins(50)); err != nil { // S01E03, finished
+	if _, err := at(time.Hour).Save(me, 3, mins(49), mins(50)); err != nil { // S01E03, finished
 		t.Fatal(err)
 	}
 	if _, err := at(3*time.Hour).Save(r.asUser(2), r.fileID, mins(5), mins(90)); err != nil { // someone else's
 		t.Fatal(err)
 	}
 
-	got, err := r.positions().InProgress(me, 10)
+	got, err := r.positions().InProgress(me, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +394,7 @@ func TestContinueWatchingIsMyUnfinishedPlacesNewestFirst(t *testing.T) {
 	if got[1].TMDBID != 0 {
 		t.Errorf("an unidentified title reports artwork id %d", got[1].TMDBID)
 	}
-	if one, _ := r.positions().InProgress(me, 1); len(one) != 1 {
+	if one, _ := r.positions().InProgress(me, 0, 1); len(one) != 1 {
 		t.Errorf("a limit of 1 gave %d", len(one))
 	}
 }
@@ -402,11 +409,191 @@ func TestContinueWatchingOffersNothingOutsideMyLibraries(t *testing.T) {
 		Role:       authz.Role{ID: 1, Name: "User", Rank: 10, Permissions: authz.NewPermissionSet(authz.PermBrowse)},
 		LibraryIDs: []int64{999},
 	})
-	got, err := r.positions().InProgress(restricted, 10)
+	got, err := r.positions().InProgress(restricted, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 0 {
 		t.Errorf("offered %+v from a library the account may not see", got)
+	}
+}
+
+// A series on disk as S01E01-E03 (files 2-4), S02E01 (file 5) and the special
+// S00E01 (file 6), with S01E04 listed and missing when gap is true.
+func (r *storeRig) series(gap bool) {
+	r.t.Helper()
+	stamp := fixedNow.Format(time.RFC3339Nano)
+	exec := func(q string, args ...any) {
+		r.t.Helper()
+		if _, err := r.db.ExecContext(r.ctx, q, args...); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO media_item (kind, title, year, sort_title, root_folder_id, folder, added_at, updated_at)
+	      VALUES ('series', 'Severance', 2022, 'Severance', 1, 'Severance', ?, ?)`, stamp, stamp)
+	for i, n := range []int{0, 1, 2} {
+		exec(`INSERT INTO season (id, item_id, number, updated_at) VALUES (?, 2, ?, ?)`, i+1, n, stamp)
+	}
+	eps := [][2]int{{1, 1}, {1, 2}, {1, 3}, {2, 1}, {0, 1}}
+	for _, e := range eps {
+		exec(`INSERT INTO media_file (item_id, root_folder_id, relative_path, size_bytes, quality, imported_at, season, episode)
+		      VALUES (2, 1, ?, 1000, 'WEBDL-1080p', ?, ?, ?)`, fmt.Sprintf("Severance/S%02dE%02d.mkv", e[0], e[1]), stamp, e[0], e[1])
+	}
+	if gap {
+		eps = append(eps, [2]int{1, 4})
+	}
+	for _, e := range eps {
+		exec(`INSERT INTO episode (item_id, season_id, season_number, number, title, updated_at) VALUES (2, ?, ?, ?, ?, ?)`,
+			e[0]+1, e[0], e[1], fmt.Sprintf("Title %d.%d", e[0], e[1]), stamp)
+	}
+}
+
+// ADR-0089: one entry a series, the episode watched last; a finished one gives
+// way to the next; under a minute is not a place.
+func TestContinueWatchingHasOneEntryASeries(t *testing.T) {
+	type save struct {
+		file int64
+		at   float64 // minutes of 50
+	}
+	for _, tc := range []struct {
+		name  string
+		gap   bool
+		saves []save // oldest first
+		want  string // file@minutes, "+" when it is up next
+		title string // the same, asked of the title alone
+	}{
+		{"two half-watched: the later", false, []save{{2, 10}, {3, 20}}, "3@20", "3@20 2@10"},
+		{"under a minute is not a place", false, []save{{2, 10}, {3, 0.5}}, "2@10", "2@10"},
+		{"only a few seconds", false, []save{{2, 0.5}}, "", ""},
+		{"finished: the next one", false, []save{{2, 49}}, "3@0+", "3@0+"},
+		{"finished, the next just opened", false, []save{{2, 49}, {3, 0.5}}, "3@0+", "3@0+"},
+		{"finished, the next half-watched before", false, []save{{3, 20}, {2, 49}}, "3@20", "3@20"},
+		{"finished: not an older one left half-way", false, []save{{2, 10}, {5, 49}}, "", "2@10"},
+		{"season finale: the next season", false, []save{{4, 49}}, "5@0+", "5@0+"},
+		{"the next is not on disk", true, []save{{4, 49}}, "", ""},
+		{"a special leads to no season", false, []save{{6, 49}}, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newStoreRig(t)
+			r.series(tc.gap)
+			me := r.asUser(1)
+			for i, s := range tc.saves {
+				p := NewPositions(r.db, func() time.Time { return fixedNow.Add(time.Duration(i) * time.Hour) })
+				if _, err := p.Save(me, s.file, mins(s.at), mins(50)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			show := func(itemID int64) string {
+				items, err := r.positions().InProgress(me, itemID, 20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out []string
+				for _, it := range items {
+					s := fmt.Sprintf("%d@%g", it.FileID, it.Position.Minutes())
+					if it.UpNext {
+						s += "+"
+					}
+					out = append(out, s)
+				}
+				return strings.Join(out, " ")
+			}
+			if got := show(0); got != tc.want {
+				t.Errorf("Home offers %q, want %q", got, tc.want)
+			}
+			if got := show(2); got != tc.title {
+				t.Errorf("the title's page offers %q, want %q", got, tc.title)
+			}
+		})
+	}
+}
+
+// Places saved before the rule changed are held to the new one, and a limit
+// counts what is shown rather than what was read.
+func TestOldPlacesAreJudgedAgain(t *testing.T) {
+	r := newStoreRig(t)
+	r.series(false)
+	me := r.asUser(1)
+	if _, err := r.positions().Save(me, 2, mins(10), mins(50)); err != nil {
+		t.Fatal(err)
+	}
+	// 115 of 120 minutes, stored unfinished as the three-minute cap had it, and newest.
+	if _, err := r.db.ExecContext(r.ctx, `INSERT INTO playback_position
+		(user_id, media_file_id, position_ms, duration_ms, finished, updated_at) VALUES (1, ?, ?, ?, 0, ?)`,
+		r.fileID, mins(115).Milliseconds(), mins(120).Milliseconds(),
+		fixedNow.Add(time.Hour).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.positions().InProgress(me, 0, 1)
+	if err != nil || len(got) != 1 || got[0].FileID != 2 {
+		t.Errorf("got %+v (%v), want only the episode", got, err)
+	}
+	if rec, err := r.positions().Get(me, r.fileID); err != nil || !rec.Finished {
+		t.Errorf("finished = %v (%v), want the film to start again", rec.Finished, err)
+	}
+}
+
+// The file's own credits chapter decides, where there is one (ADR-0089).
+func TestACreditsChapterDecidesWhatIsFinished(t *testing.T) {
+	r := newStoreRig(t)
+	probe := Probe{Duration: mins(120), Credits: mins(108), ProbedAt: fixedNow, ModTime: fixedNow}
+	if err := r.store.Save(r.ctx, r.fileID, probe); err != nil {
+		t.Fatal(err)
+	}
+	me := r.asUser(1)
+	for at, want := range map[float64]bool{107: false, 109: true} {
+		rec, err := r.positions().Save(me, r.fileID, mins(at), mins(120))
+		if err != nil || rec.Finished != want {
+			t.Errorf("%g minutes: finished = %v (%v), want %v", at, rec.Finished, err, want)
+		}
+	}
+	if got := CreditsAt(mins(120), mins(5)); got != mins(114) {
+		t.Errorf("a credits chapter five minutes in gave %s, want the estimate", got)
+	}
+}
+
+func TestTheNextEpisodeIsTheNextListedAndOnDisk(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gap  bool
+		file int64
+		want int64
+	}{
+		{"within a season", false, 2, 3},
+		{"into the next season", false, 4, 5},
+		{"a missing one is not skipped", true, 4, 0},
+		{"the last there is", false, 5, 0},
+		{"a film", false, 1, 0},
+		{"a special", false, 6, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newStoreRig(t)
+			r.series(tc.gap)
+			next, ok, err := r.positions().Next(r.asUser(1), tc.file)
+			if err != nil || next.FileID != tc.want || ok != (tc.want != 0) {
+				t.Errorf("next = %+v, %v (%v), want file %d", next, ok, err, tc.want)
+			}
+			if ok && (next.Series != "Severance" || next.Title == "") {
+				t.Errorf("next does not say what it is: %+v", next)
+			}
+		})
+	}
+
+	// Nothing listed: counted on by one. And nothing outside the libraries.
+	r := newStoreRig(t)
+	r.series(false)
+	if _, err := r.db.ExecContext(r.ctx, `DELETE FROM episode`); err != nil {
+		t.Fatal(err)
+	}
+	if next, ok, err := r.positions().Next(r.asUser(1), 2); err != nil || !ok || next.FileID != 3 {
+		t.Errorf("unlisted: next = %+v, %v (%v), want file 3", next, ok, err)
+	}
+	restricted := authz.WithPrincipal(context.Background(), &authz.Principal{
+		UserID: 1, Username: "jacob", State: authz.StateActive, MFASatisfied: true,
+		Role:       authz.Role{ID: 1, Name: "User", Rank: 10, Permissions: authz.NewPermissionSet(authz.PermBrowse)},
+		LibraryIDs: []int64{999},
+	})
+	if next, ok, _ := r.positions().Next(restricted, 2); ok {
+		t.Errorf("offered %+v from a library the account may not see", next)
 	}
 }

@@ -3,7 +3,8 @@
 **Status:** accepted
 **Date:** 2026-12-09
 **Related:** [ADR-0086](0086-the-remote-reaches-the-buttons-and-the-sound-is-chosen.md) (replaces its decision 2),
-[ADR-0020](0020-playback.md), [ADR-0071](0071-transcoding-and-grab-on-add.md)
+[ADR-0020](0020-playback.md), [ADR-0071](0071-transcoding-and-grab-on-add.md),
+[ADR-0089](0089-one-place-a-title-and-the-next-episode.md) (moves the notice to Info, and converts a direct play that fails)
 
 ## The problem
 

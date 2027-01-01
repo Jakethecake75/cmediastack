@@ -3,7 +3,7 @@
 Hand this file to a new session to resume. It is the authoritative statement of
 what exists.
 
-**Last updated:** 2026-12-09
+**Last updated:** 2027-01-01
 **Current phase:** 5 (Music and books) — Phase 4's increments 4a–4z and 4aa–4ai complete, and 5a–5g: Phase 5 is complete. Phase 6 works through the known gaps: 6a–6n. Eight of them are
 library and acquisition work done while Phase 4 was open: 4g (migrating from
 Radarr), 4k (episode tracking), 4l (searching for a wanted episode), 4m
@@ -53,7 +53,7 @@ Phase 6 stops at 6n (2026-10-03): the owner deferred audiobooks and anime's
 absolute numbering, to be added if they are needed.
 Phase 7 is the Proxmox deployment: 7a sets a SOCKS5 proxy from the web and adds
 Getting started, with the install scripts and v0.1.0; 7b (v0.1.1) fixes what the
-first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, 7r (v0.6.4, v0.6.5) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them, and moves `pion/dtls` past two more advisories, 7s (released in v0.7.0) lets the television's remote reach the player's buttons, converts a film whose sound a browser would play in silence, and lets the player choose the sound's language, and 7t (v0.7.0) keeps several people signed in on one device, chosen from *Who's watching?*, behind a PIN each may set, and 7u (v0.7.2; the v0.7.1 tag failed its release on a test deadline) asks the browser about a film's sound, switches to a conversion when a direct play is silent, and gives each build's scripts new URLs so no proxy keeps the old ones.
+first real instance showed, 7c (v0.1.2) sends UDP trackers through a proxy that relays UDP, 7d (v0.1.3) asks them over HTTP behind one that does not, 7e (v0.2.0) gathers the app into Home, Request and Settings, 7f (v0.2.1) starts a magnet download once its metadata arrives, 7g (v0.3.0) makes Search one tab with posters, Downloads live, and Remove delete, 7h (v0.4.0) transcodes what a browser cannot decode and grabs what is added, 7i (v0.4.1, v0.4.2) plays in a full-window player that keeps up, 7j (v0.4.3) lets the player load its own stream, keeps downloads across a restart and casts, 7k (v0.4.4) keeps the sound in step, reads subtitles out of a film once, and always shows the cast button, and 7l (v0.5.0) adds an approved request to the library by itself, lets a request name seasons or episodes, lets a User ask for a removal, keeps one copy of a file imported across filesystems, and casts from the player to a Chromecast, 7m (v0.5.1) gives a title its own page, makes Home and the library pictures, calls a season a Season, and adds the requests approved before v0.5.0, 7n (v0.6.0) adds a Samsung television app and lets a remote work the web interface, 7o (v0.6.1) keeps people signed in for up to a year and lets the remote reach the player's controls, 7p (v0.6.2) is a design pass over every screen and lets them show the states a stylesheet could not, and 7q (v0.6.3) lets a request or an add choose its quality, fetches the most seeded release that meets every criterion, fixes the `pion/dtls` advisory and turns WebTorrent off, 7r (v0.6.4, v0.6.5) lets automatic acquisition grab a pack offered only as a magnet, checked before it downloads, and a pack of several seasons when it wants all of them, and moves `pion/dtls` past two more advisories, 7s (released in v0.7.0) lets the television's remote reach the player's buttons, converts a film whose sound a browser would play in silence, and lets the player choose the sound's language, and 7t (v0.7.0) keeps several people signed in on one device, chosen from *Who's watching?*, behind a PIN each may set, and 7u (v0.7.2; the v0.7.1 tag failed its release on a test deadline) asks the browser about a film's sound, switches to a conversion when a direct play is silent, and gives each build's scripts new URLs so no proxy keeps the old ones, and 7v (not yet released) keeps one entry a title in Continue watching, offers and plays the next episode from the credits, and converts an original the browser fails to play.
 **Scope change, 2026-09-26:** the operator is starting a new library rather than
 migrating one. Migrating from Sonarr is dropped; the Radarr importer (4g) stays,
 and does nothing unless a Radarr database is placed in its directory
@@ -66,7 +66,7 @@ and does nothing unless a Radarr database is placed in its directory
 | | |
 |---|---|
 | Go packages | 38 |
-| Tests | 1541, all passing, `go vet` and `-race` clean. Five fuzz targets |
+| Tests | 1548, all passing, `go vet` and `-race` clean. Five fuzz targets |
 | Static analysis | **0 findings** from golangci-lint v2.14.0 and from gosec v2.29.0 run as the SAST job runs it, both pinned in CI (twenty-seven `#nosec`, each with its reason on the line — SECURITY.md). `govulncheck`: nothing reached in a module (run again at 7n, after five advisories published since v0.5.1 were cleared by moving to `anacrolix/torrent` v1.63.0, `golang.org/x/net` v0.63.0, OpenTelemetry v1.47.0 and `gorilla/websocket`'s untagged fix; the standard library's are fixed by the Go patch release CI installs). One advisory against a required module, GO-2026-5932 for `golang.org/x/crypto/openpgp`, is in a package nothing here imports; there is no fixed version. gitleaks: nothing, with seven fake test credentials allowlisted by value |
 | Routes registered | 166 (21 anonymous, 51 admin-hidden, 21 session-only). **0 of 166 routes still return 501**: every route Phase 1 registered is built or was removed by a record, and `api.TestNoRouteIsLeftUnbuiltWithoutARecord` keeps it so |
 | **Can the downloader leak?** | **It refuses to start unless it can prove it cannot.** Verified against the binary: exits non-zero on the wrong interface |
@@ -5915,6 +5915,29 @@ automatically.
 | Every page links its assets with the version, and the version follows their content | `web.TestAssetLinksChangeWithTheirContent` — mutation-verified |
 | AC3 in Chrome is converted from the start, with sound; a browser made to say yes to AC3 starts directly, is found silent and switches to a conversion from second 3, with sound, and is told why; AAC plays directly and is not switched; in a desktop browser *Switch person* opens *Who's watching?* and switches | Google Chrome against a live instance, ten checks and eighteen (ADR-0088). Not in the tree's Go tests (ADR-0011: no JavaScript test runner) |
 
+### Increment 7v (not yet released) — one place a title, and the next episode ✅
+
+[ADR-0089](docs/adr/0089-one-place-a-title-and-the-next-episode.md). Asked for
+on 2027-01-01, after v0.7.2: the *did not expect your browser* notice coming and
+going on the televisions; several episodes of one series in Continue watching;
+a next episode at the credits; and nothing there that was only opened, or has
+only its credits left.
+
+| What | How |
+|---|---|
+| **The notice is in Info** | It followed the file, not the set: the server's rules refuse it and the browser plays it. It is no longer put over the picture, and a direct play that then fails is converted from the same place |
+| **Finished is where the credits begin** | `playback.CreditsAt`: a credits chapter in the last fifth of the file, else the smaller of 5% and 8 minutes from the end (was 3). `ffprobe` reads chapters; migration 0043 keeps the answer; an older probe is taken again when its file is next opened |
+| **One entry a title** | The latest place speaks for the title; under a minute is not one; a finished episode gives way to the next on disk, or its series leaves |
+| **The next episode** | *Play now* and *Cancel* from the credits on, focused on a television; played by itself at the end unless cancelled. A missing episode is not skipped |
+
+#### Verified
+
+| Claim | How it is established |
+|---|---|
+| The finished rule at every length, by chapter, and for places saved before it | `playback.TestFinishedMeansNearEnoughTheEndAtEveryLength`, `TestACreditsChapterDecidesWhatIsFinished`, `TestOldPlacesAreJudgedAgain`, `TestAProbeFindsTheCreditsChapter`, `TestAProbeWithoutCreditsReadIsNotCurrent` — mutation-verified |
+| One entry a title, the next episode in place of a finished one, and nothing outside the account's libraries | `playback.TestContinueWatchingHasOneEntryASeries`, `TestTheNextEpisodeIsTheNextListedAndOnDisk`, `api.TestATitlesPlacesAndTheNextEpisode` — mutation-verified |
+| The player's offer, cancelling, playing on, the remote's focus, and the conversion of a refused original | Headless Chromium against a live instance, seventeen checks (ADR-0089). **Not yet on a television** |
+
 ---
 
 ## Decisions locked
@@ -6000,6 +6023,7 @@ automatically.
 | 77 | Casting with Google's Cast sender: the Chromecast fetches the film by a link signed for one file and account | [0077](docs/adr/0077-casting-to-a-chromecast.md) |
 | 87 | A device holds the sessions of the people signed in on it in an HttpOnly cookie scoped to `/api/v1/auth`; a switch reaches only somebody held there; a PIN of 4–8 digits each person may set, five wrong ones ending that held session; an administrator without a PIN is never held | [0087](docs/adr/0087-who-is-watching.md) |
 | 88 | Asset URLs carry a hash of the assets; the player asks MediaSource about the default sound's codec and converts a direct play that decodes no sound three seconds in | [0088](docs/adr/0088-the-sound-is-asked-for-and-checked.md) |
+| 89 | Finished means the credits have begun: a credits chapter in the last fifth, else the smaller of 5% and 8 minutes from the end; Continue watching has one entry a title, the next episode in place of a finished one; the next episode is offered at the credits and plays at the end; a direct play that fails is converted | [0089](docs/adr/0089-one-place-a-title-and-the-next-episode.md) |
 | 86 | The remote measures a move out of what holds its target from its middle; Back from a player button returns to the picture; the sound is never argued for with the browser; a conversion carries a chosen `audio_track`, refused unless the file has it; Settings → Language, remembered in the browser | [0086](docs/adr/0086-the-remote-reaches-the-buttons-and-the-sound-is-chosen.md) |
 | 85 | Automatic acquisition grabs a magnet pack added unstarted, checked once its peers send the file list and removed if short or silent after two minutes; and a pack of several seasons when every season in it is settled and wholly wanted, the widest first | [0085](docs/adr/0085-packs-a-machine-can-check.md) |
 | 84 | The quality is chosen when a film or series is requested or added, starting on the default, and stored before its search starts; each built-in profile but *Any* allows only the resolution it names | [0084](docs/adr/0084-choosing-the-quality.md) |

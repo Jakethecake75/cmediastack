@@ -379,3 +379,22 @@ func TestTheLibraryCanBeAskedWhatItCannotPlay(t *testing.T) {
 			"the query ADR-0005 makes an operator want", n)
 	}
 }
+
+// A probe from before chapters were read is taken again, once (ADR-0089).
+func TestAProbeWithoutCreditsReadIsNotCurrent(t *testing.T) {
+	r := newStoreRig(t)
+	p := Probe{SizeBytes: 1000, ModTime: fixedNow, ProbedAt: fixedNow, Duration: time.Hour, Credits: 57 * time.Minute}
+	if err := r.store.Save(r.ctx, r.fileID, p); err != nil {
+		t.Fatal(err)
+	}
+	id := FileIdentity{SizeBytes: 1000, ModTime: fixedNow}
+	if got, err := r.store.Get(r.ctx, r.fileID, id); err != nil || got.Credits != p.Credits {
+		t.Fatalf("credits = %s (%v), want %s", got.Credits, err, p.Credits)
+	}
+	if _, err := r.db.ExecContext(r.ctx, `UPDATE media_probe SET credits_ms = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store.Get(r.ctx, r.fileID, id); !errors.Is(err, ErrNotProbed) {
+		t.Errorf("err = %v, want ErrNotProbed", err)
+	}
+}

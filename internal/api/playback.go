@@ -31,8 +31,11 @@ type PlaybackService interface {
 	SavePosition(ctx context.Context, fileID int64, position, duration time.Duration) (playback.Position, error)
 	// ForgetPosition removes the caller's place in a file.
 	ForgetPosition(ctx context.Context, fileID int64) error
-	// InProgress is the caller's unfinished places, newest first (ADR-0069).
-	InProgress(ctx context.Context, limit int) ([]playback.InProgressItem, error)
+	// InProgress is what the caller is part-way through, newest first: one
+	// entry a title, or everything in the one named (ADR-0089).
+	InProgress(ctx context.Context, itemID int64, limit int) ([]playback.InProgressItem, error)
+	// Next is the episode after the one in a file, when it is on disk.
+	Next(ctx context.Context, fileID int64) (playback.NextEpisode, bool, error)
 	// PlanConversion reports whether converting a file would make it playable.
 	// hevc is the browser saying it decodes HEVC Main10 and HDR (ADR-0072).
 	PlanConversion(ctx context.Context, fileID int64, target playback.AudioTarget, hevc bool) (playback.RemuxPlan, playback.Probe, error)
@@ -222,6 +225,16 @@ func (h *Handlers) PlaybackInfo(w http.ResponseWriter, r *http.Request) {
 	} else {
 		body["resume_ms"] = 0
 		body["finished"] = rec.Finished
+	}
+
+	// Where the credits begin, and what plays after them (ADR-0089). A next
+	// episode that cannot be read is no reason not to play this one.
+	if at := playback.CreditsAt(probe.Duration, probe.Credits); at > 0 {
+		body["credits_ms"] = at.Milliseconds()
+	}
+	if next, ok, nerr := h.playback.Next(r.Context(), id); nerr == nil && ok {
+		body["next"] = map[string]any{"file_id": next.FileID, "series": next.Series,
+			"season": next.Season, "episode": next.Episode, "title": next.Title}
 	}
 
 	// The subtitle tracks come back with the probe for the same reason the
@@ -542,14 +555,25 @@ func (h *Handlers) ServeSubtitle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// ContinueWatching is the caller's unfinished places, newest first, each with
-// the title it belongs to — Home's first row (ADR-0069).
+// ContinueWatching is what the caller is part-way through, newest first, each
+// with the title it belongs to — Home's first row (ADR-0069), one entry a title
+// (ADR-0089). With ?item= it is every unfinished place in that title.
 func (h *Handlers) ContinueWatching(w http.ResponseWriter, r *http.Request) {
 	if h.playback == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}})
 		return
 	}
-	items, err := h.playback.InProgress(r.Context(), 20)
+	var itemID int64
+	limit := 20
+	if raw := r.URL.Query().Get("item"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
+			writeProblem(w, http.StatusBadRequest, "item is a title's id")
+			return
+		}
+		itemID, limit = n, 1000
+	}
+	items, err := h.playback.InProgress(r.Context(), itemID, limit)
 	if err != nil {
 		writeAuthzAware(w, err)
 		return
@@ -560,6 +584,9 @@ func (h *Handlers) ContinueWatching(w http.ResponseWriter, r *http.Request) {
 			"file_id": it.FileID, "item_id": it.ItemID, "kind": it.Kind, "title": it.Title,
 			"position_ms": it.Position.Milliseconds(), "duration_ms": it.Duration.Milliseconds(),
 			"updated_at": it.UpdatedAt,
+		}
+		if it.UpNext {
+			row["up_next"] = true
 		}
 		if it.TMDBID > 0 { // as the library list: only an identified title has artwork
 			row["poster"] = artworkPath(it.ItemID)

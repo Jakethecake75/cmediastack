@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -392,5 +393,33 @@ func TestAVaultedFileCanBeProbedThroughItsDescriptor(t *testing.T) {
 	// descriptor for anything outside it, so there is no descriptor to pass.
 	if _, err := v.Open("../outside.mp4"); err == nil {
 		t.Error("the vault opened a file above its root")
+	}
+}
+
+// ADR-0089: where the credits begin, when a chapter near the end says so.
+func TestAProbeFindsTheCreditsChapter(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, last string
+		lastAt            int // seconds of 10
+		want              time.Duration
+	}{
+		{"named", "Opening Credits", "End Credits", 9, 9 * time.Second},
+		{"numbered only", "Chapter 1", "Chapter 2", 9, 0},
+		{"too early to be them", "Chapter 1", "Credits", 5, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			meta := filepath.Join(t.TempDir(), "chapters.txt")
+			if err := os.WriteFile(meta, []byte(fmt.Sprintf(";FFMETADATA1\n"+
+				"[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=%d\ntitle=%s\n"+
+				"[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=10\ntitle=%s\n",
+				tc.lastAt, tc.first, tc.lastAt, tc.last)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			path := generate(t, "film.mkv", "-f", "lavfi", "-i", "color=size=64x64:rate=5:duration=10",
+				"-i", meta, "-map_metadata", "1", "-c:v", "mpeg4")
+			if got := probeFile(t, path).Credits; got != tc.want {
+				t.Errorf("credits at %s, want %s", got, tc.want)
+			}
+		})
 	}
 }

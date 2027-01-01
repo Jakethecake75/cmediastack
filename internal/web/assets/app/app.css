@@ -751,7 +751,7 @@ progress {
 }
 .pl-tabs button[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 6px; }
 
-.pl-menu, .pl-sheet, .pl-stats, .pl-toast, .pl-message {
+.pl-menu, .pl-sheet, .pl-stats, .pl-toast, .pl-message, .pl-next {
   position: absolute;
   background: rgba(30, 32, 36, 0.94);
   border-radius: 12px;
@@ -819,6 +819,11 @@ progress {
   gap: 12px;
 }
 .pl-toast button { background: rgba(255, 255, 255, 0.16); color: #fff; padding: 4px 12px; white-space: nowrap; }
+.pl-next { right: var(--pl-pad); bottom: 220px; max-width: min(360px, calc(100% - 32px)); padding: 16px 20px; color: #fff; }
+.pl-next-actions { display: flex; gap: 12px; margin-top: 12px; }
+.pl-next button { background: rgba(255, 255, 255, 0.16); color: #fff; padding: 8px 16px; }
+#pl-next-play { background: #fff; color: #000; }
+.pl-next button:focus { outline: 3px solid #fff; outline-offset: 3px; }
 .pl-message {
   top: 50%;
   left: 50%;

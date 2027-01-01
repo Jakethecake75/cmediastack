@@ -471,7 +471,7 @@
         var episode = c.season || c.episode;
         var left = Math.max(0, Math.round((c.duration_ms - c.position_ms) / 60000));
         var what = episode ? 'S' + c.season + ':E' + c.episode : (c.year ? String(c.year) : '');
-        return tile(c.title, [what, left ? left + ' min left' : ''].filter(Boolean).join(' · '), c.backdrop,
+        return tile(c.title, [what, c.up_next ? 'Next episode' : left ? left + ' min left' : ''].filter(Boolean).join(' · '), c.backdrop,
           function () { watch(c.file_id, c.title + (episode ? ' S' + pad(c.season) + 'E' + pad(c.episode) : ''), c.year); },
           c.duration_ms ? c.position_ms / c.duration_ms : 0, true, c.poster);
       }));
@@ -2332,8 +2332,8 @@
         acts.appendChild(b);
       };
       /* This account's unfinished places in this title. */
-      var going = !video ? Promise.resolve([]) : api('GET', '/api/v1/me/continue').then(function (r) {
-        return ((r.status === 200 && r.body && r.body.items) || []).filter(function (c) { return c.item_id === it.id; });
+      var going = !video ? Promise.resolve([]) : api('GET', '/api/v1/me/continue?item=' + it.id).then(function (r) {
+        return (r.status === 200 && r.body && r.body.items) || [];
       });
 
       if (it.kind === 'movie' && files.length) {
@@ -2365,7 +2365,7 @@
             return;
           }
           var code = 'S' + first.season + ':E' + first.number;
-          playButton((resume ? 'Resume ' : 'Play ') + code, first.file_id, it.title + ' ' + episodeCode(first));
+          playButton((resume && !mine[0].up_next ? 'Resume ' : 'Play ') + code, first.file_id, it.title + ' ' + episodeCode(first));
           next.textContent = code + ' - ' + (first.title || 'Episode ' + first.number);
         });
       }
@@ -4021,9 +4021,42 @@
     subtitleDetail(detail, info.subtitle_tracks);
   }
 
+  /* Said in Info only. What the viewer has to know at once is a caveat. */
+  function note(text) { $('pl-caveats').appendChild(el('div', 'item', text)); }
+
   function caveat(text) {
-    $('pl-caveats').appendChild(el('div', 'item', text));
+    note(text);
     toast(text);
+  }
+
+  /* The next episode (ADR-0089): offered from the credits on, played when
+   * this one ends unless the viewer cancelled. */
+  var nextDeclined = false;
+  function offerNext(video) {
+    var info = playingInfo, box = $('pl-next'), player = $('watch-player');
+    var due = !!(info && info.next && info.credits_ms && !nextDeclined && !casting &&
+      filmTime(video) * 1000 >= info.credits_ms);
+    if (box.hidden === !due) { return; }
+    if (!due) {
+      /* The remote's place must not vanish with the button it was on. */
+      if (box.contains(document.activeElement)) { player.focus(); }
+      box.hidden = true;
+      return;
+    }
+    $('pl-next-name').textContent = 'S' + info.next.season + ':E' + info.next.episode +
+      (info.next.title ? ' - ' + info.next.title : '');
+    box.hidden = false;
+    /* On a television, OK on the picture becomes OK on the button. */
+    if (document.documentElement.classList.contains('tv') && document.activeElement === player) {
+      $('pl-next-play').focus();
+    }
+  }
+
+  function playNext() {
+    var next = playingInfo && playingInfo.next;
+    if (!next) { return; }
+    savePosition($('watch-video'), { force: true });
+    watch(next.file_id, next.series + ' S' + pad(next.season) + 'E' + pad(next.episode), watchState.year);
   }
 
   /* Stop whatever is playing. Leaving the source attached would keep the
@@ -4039,6 +4072,7 @@
     video.load();
     conv = null;
     playingInfo = null;
+    offerNext(video);
     spinner(false);
   }
 
@@ -4050,6 +4084,7 @@
     $('pl-year').textContent = watchState.year || '';
     stopVideo(video);
     chosenSubtitle = undefined;
+    nextDeclined = false;
     closeMenu();
     closeInfo();
     $('pl-toast').hidden = true;
@@ -4091,8 +4126,8 @@
       if (direct && track === undefined) {
         message(null);
         if (serverSaysNo) {
-          caveat('This server did not expect your browser to play this file, but ' +
-            'your browser says it can. Trying anyway.');
+          note('This server did not expect your browser to play this file, but ' +
+            'your browser says it can, so it is playing the original.');
         }
         (info.caveats || []).forEach(caveat);
         playDirect(video, info, at);
@@ -4149,8 +4184,13 @@
     }
   }
 
+  /* Where the direct play was asked to start: a file refused before it opened
+   * has no time of its own. */
+  var directFrom = 0;
+
   function playDirect(video, info, at) {
     stopFeed();
+    directFrom = at;
     conv = null;
     playingInfo = info;
     lastSaved = -1;
@@ -4162,6 +4202,7 @@
     if (at > 0) {
       video.addEventListener('loadedmetadata', function once() {
         video.removeEventListener('loadedmetadata', once);
+        if (conv || playingInfo !== info) { return; } /* converted meanwhile */
         if (isFinite(video.duration) && at < video.duration) { video.currentTime = at; }
       });
     }
@@ -5061,6 +5102,7 @@
      * stopped: pausing, seeking, and reaching the end. */
     video.addEventListener('timeupdate', function () {
       if (!video.paused) { savePosition(video); }
+      offerNext(video);
       paint();
     });
     ['progress', 'durationchange', 'ratechange'].forEach(function (ev) {
@@ -5073,7 +5115,15 @@
       showControls();
     });
     video.addEventListener('seeked', function () { savePosition(video, { force: true }); });
-    video.addEventListener('ended', function () { savePosition(video, { force: true }); });
+    /* A stream that broke off before the credits also ends: only from the
+     * credits on, where the next episode is offered, does it follow. */
+    video.addEventListener('ended', function () {
+      savePosition(video, { force: true });
+      offerNext(video);
+      if (!$('pl-next').hidden) { playNext(); }
+    });
+    $('pl-next-play').addEventListener('click', playNext);
+    $('pl-next-cancel').addEventListener('click', function () { nextDeclined = true; offerNext(video); });
     video.addEventListener('waiting', function () { spinner(true); stalled(video); });
     video.addEventListener('seeking', function () { spinner(true); });
     video.addEventListener('playing', function () { spinner(!!hold); });
@@ -5214,9 +5264,15 @@
     /* A <video> that fails reports almost nothing useful. Turning its numeric
      * code into a sentence is the difference between "it does not work" and
      * something a person can act on. A browser that said it decodes HEVC and
-     * then does not is given the transcode instead, once (ADR-0072). */
+     * then does not is given the transcode instead, once (ADR-0072); one that
+     * refuses or cannot decode the original is given a conversion (ADR-0089). */
     video.addEventListener('error', function () {
-      var e = video.error;
+      var e = video.error, info = playingInfo;
+      if (!conv && info && info.can_convert && e && (e.code === 3 || e.code === 4)) {
+        note('Your browser could not play the original after all, so it is being converted.');
+        playConverted(video, info, video.currentTime || directFrom, { mode: convertMode(info), height: 1080 });
+        return;
+      }
       if (conv && conv.mode === 'copy' && e && (e.code === 3 || e.code === 4)) {
         toast('Your browser could not show the original picture, so it is being transcoded.');
         playConverted(video, conv.info, filmTime(video), { mode: 'transcode', height: 1080 });

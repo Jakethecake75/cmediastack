@@ -69,8 +69,8 @@ func (s *Store) Save(ctx context.Context, fileID int64, p Probe) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO media_probe
 			   (media_file_id, size_bytes, mod_time, probed_at, sandboxed,
-			    container, duration_ms, bitrate)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			    container, duration_ms, bitrate, credits_ms)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(media_file_id) DO UPDATE SET
 			   size_bytes = excluded.size_bytes,
 			   mod_time    = excluded.mod_time,
@@ -78,9 +78,11 @@ func (s *Store) Save(ctx context.Context, fileID int64, p Probe) error {
 			   sandboxed   = excluded.sandboxed,
 			   container   = excluded.container,
 			   duration_ms = excluded.duration_ms,
-			   bitrate     = excluded.bitrate`,
+			   bitrate     = excluded.bitrate,
+			   credits_ms  = excluded.credits_ms`,
 			fileID, p.SizeBytes, ts(p.ModTime), ts(p.ProbedAt), boolInt(p.Sandboxed),
-			p.Container, p.Duration.Milliseconds(), p.Bitrate); err != nil {
+			p.Container, p.Duration.Milliseconds(), p.Bitrate,
+			p.Credits.Milliseconds()); err != nil {
 			return fmt.Errorf("playback: recording a probe: %w", err)
 		}
 
@@ -149,13 +151,14 @@ func (s *Store) Get(ctx context.Context, fileID int64, want FileIdentity) (Probe
 		probedAt   string
 		sandboxed  int
 		durationMS int64
+		creditsMS  sql.NullInt64
 	)
 	err := s.db.QueryRowContext(ctx,
 		`SELECT size_bytes, mod_time, probed_at, sandboxed, container,
-		        duration_ms, bitrate
+		        duration_ms, bitrate, credits_ms
 		   FROM media_probe WHERE media_file_id = ?`, fileID).
 		Scan(&p.SizeBytes, &modTime, &probedAt, &sandboxed, &p.Container,
-			&durationMS, &p.Bitrate)
+			&durationMS, &p.Bitrate, &creditsMS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Probe{}, ErrNotProbed
 	}
@@ -168,7 +171,10 @@ func (s *Store) Get(ctx context.Context, fileID int64, want FileIdentity) (Probe
 	p.Sandboxed = sandboxed == 1
 	p.Duration = time.Duration(durationMS) * time.Millisecond
 
-	if !p.describes(want) {
+	p.Credits = time.Duration(creditsMS.Int64) * time.Millisecond
+
+	// A probe from before chapters were read has no credits to offer (ADR-0089).
+	if !creditsMS.Valid || !p.describes(want) {
 		return Probe{}, ErrNotProbed
 	}
 

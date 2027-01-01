@@ -41,6 +41,9 @@ type Probe struct {
 	Duration  time.Duration
 	Bitrate   int64
 	SizeBytes int64
+	// Credits is where the file's own chapters say the end credits begin,
+	// zero when they do not (ADR-0089).
+	Credits time.Duration
 
 	Video     []VideoStream
 	Audio     []AudioStream
@@ -143,6 +146,7 @@ func (p *Prober) Probe(ctx context.Context, f *os.File) (Probe, error) {
 		"-v", "error",
 		"-show_format",
 		"-show_streams",
+		"-show_chapters",
 		"-of", "json",
 		// NOT a path. fd 3 is the file, handed over by the parent.
 		"/dev/fd/3",
@@ -197,9 +201,17 @@ type ffStream struct {
 	} `json:"tags"`
 }
 
+type ffChapter struct {
+	StartTime string `json:"start_time"`
+	Tags      struct {
+		Title string `json:"title"`
+	} `json:"tags"`
+}
+
 type ffOutput struct {
-	Format  ffFormat   `json:"format"`
-	Streams []ffStream `json:"streams"`
+	Format   ffFormat    `json:"format"`
+	Streams  []ffStream  `json:"streams"`
+	Chapters []ffChapter `json:"chapters"`
 }
 
 func parseProbe(raw []byte) (Probe, error) {
@@ -219,6 +231,7 @@ func parseProbe(raw []byte) (Probe, error) {
 		Bitrate:   parseInt64(out.Format.BitRate),
 		ProbedAt:  time.Now().UTC(),
 	}
+	p.Credits = creditsChapter(out.Chapters, p.Duration)
 
 	for _, s := range out.Streams {
 		switch s.CodecType {
@@ -261,6 +274,21 @@ func parseProbe(raw []byte) (Probe, error) {
 		}
 	}
 	return p, nil
+}
+
+// creditsChapter is the start of the first chapter near the end that is named
+// as the credits, or zero. "Opening credits" is ruled out by where it is.
+func creditsChapter(chapters []ffChapter, duration time.Duration) time.Duration {
+	for _, c := range chapters {
+		title := strings.ToLower(strings.TrimSpace(c.Tags.Title))
+		switch {
+		case strings.Contains(title, "credits"), title == "outro", title == "ending", title == "end titles":
+			if at := parseSeconds(c.StartTime); nearTheEnd(at, duration) {
+				return at
+			}
+		}
+	}
+	return 0
 }
 
 // isCoverArt spots an attached picture masquerading as a video stream.
